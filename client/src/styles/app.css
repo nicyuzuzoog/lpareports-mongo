@@ -413,6 +413,213 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
 }
 
+/* ---------- Teacher class + subject assignment matrix ---------- */
+.assignment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.assignment-matrix {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.assignment-matrix-scroll {
+  max-height: 300px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.assignment-matrix-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.assignment-matrix-scroll::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 8px;
+}
+
+.assignment-matrix-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.assignment-matrix-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f7f9fc;
+  border-bottom: 1px solid var(--line-strong);
+  padding: 8px 6px;
+  text-align: center;
+  vertical-align: bottom;
+}
+
+.assignment-matrix-table thead th.assignment-matrix-class-head {
+  left: 0;
+  z-index: 4;
+  min-width: 132px;
+  padding-left: 12px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.assignment-subject-name {
+  display: block;
+  color: var(--brand-900);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.assignment-subject-code {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+.assignment-matrix-table tbody th.assignment-matrix-class {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 132px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid #edf1f5;
+  border-right: 1px solid var(--line);
+  text-align: left;
+}
+
+.assignment-class-name {
+  display: block;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.assignment-class-level {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+
+.assignment-matrix-table tbody tr:nth-child(even) > * {
+  background: #fbfcfe;
+}
+
+.assignment-matrix-table tbody tr:hover > * {
+  background: #f2f7fb;
+}
+
+.assignment-matrix-table tbody td.assignment-matrix-cell {
+  padding: 5px 4px;
+  border-bottom: 1px solid #edf1f5;
+  border-left: 1px solid #f1f4f7;
+  text-align: center;
+  vertical-align: middle;
+  transition: background 0.15s ease;
+}
+
+.assignment-matrix-table tbody td.assignment-matrix-cell.is-selected {
+  background: var(--accent-soft);
+}
+
+.assignment-matrix-table tbody td.assignment-matrix-cell.is-na {
+  background: #f6f7f9;
+}
+
+.assignment-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.assignment-check:hover {
+  background: rgba(18, 58, 99, 0.08);
+}
+
+.assignment-check.is-disabled {
+  cursor: not-allowed;
+}
+
+.assignment-check.is-disabled:hover {
+  background: transparent;
+}
+
+.assignment-check-input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.assignment-check-input:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.assignment-matrix-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.assignment-matrix-footer i {
+  margin-right: 4px;
+}
+
+.assignment-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.assignment-hint i {
+  margin-top: 1px;
+  color: var(--warning);
+}
+
+.assignment-hint strong {
+  color: var(--brand-800);
+}
+
 .avatar {
   width: 34px;
   height: 34px;

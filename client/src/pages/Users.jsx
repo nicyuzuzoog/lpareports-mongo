@@ -666,67 +666,87 @@ export default function Users() {
                 </div>
               </div>
               <div className="col-12">
-                <label className="form-label">Classes & subjects taught *</label>
-                <div
-                  className="border rounded-3 p-2"
-                  style={{ maxHeight: 280, overflow: 'auto' }}
-                >
-                  <table className="table-clean" style={{ minWidth: 780 }}>
-                    <thead>
-                      <tr>
-                        <th className="text-start">Class</th>
-                        {subjects.map((subject) => (
-                          <th key={subject.id} className="text-center" title={subject.code}>
-                            {subject.name}
-                            <div className="text-muted-2" style={{ fontSize: '0.62rem' }}>
-                              {subject.code}
-                            </div>
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {classes.map((schoolClass) => (
-                        <tr key={schoolClass.id}>
-                          <td className="text-start">
-                            <div className="fw-650">{schoolClass.name}</div>
-                            <div className="text-muted-2" style={{ fontSize: '0.68rem' }}>
-                              {levelLabel(schoolClass.level)}
-                            </div>
-                          </td>
-                          {subjects.map((subject) => {
-                            const offered = subjectOfferedInClass(subject, schoolClass);
-                            const inputId = `assignment-${schoolClass.id}-${subject.id}`;
-                            return (
-                              <td key={subject.id} className="text-center">
-                                <input
-                                  className="form-check-input"
-                                  type="checkbox"
-                                  id={inputId}
-                                  checked={hasAssignment(schoolClass.id, subject.id)}
-                                  disabled={!offered}
-                                  title={
-                                    offered
-                                      ? `Teach ${subject.name} in ${schoolClass.name}`
-                                      : `${subject.name} is not offered in ${schoolClass.name}`
-                                  }
-                                  onChange={() => toggleAssignment(schoolClass.id, subject.id)}
-                                />
-                                <label className="visually-hidden" htmlFor={inputId}>
-                                  {subject.name} in {schoolClass.name}
-                                </label>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                  <label className="form-label mb-0">Classes & subjects taught *</label>
+                  <span className="assignment-count">
+                    <i className="bi bi-check2-square me-1" />
+                    {form.assignments.length} selected
+                  </span>
                 </div>
-                <div className="text-muted-2 mt-1" style={{ fontSize: '0.72rem' }}>
-                  Tick only the subjects this teacher actually teaches in each class. For example,
-                  tick English on the P6 row without ticking it on P5. Greyed-out ticks are subjects
-                  not offered at that level.
+                <div className="assignment-matrix">
+                  <div className="assignment-matrix-scroll">
+                    <table className="assignment-matrix-table">
+                      <thead>
+                        <tr>
+                          <th scope="col" className="assignment-matrix-class-head">Class</th>
+                          {subjects.map((subject) => (
+                            <th
+                              scope="col"
+                              key={subject.id}
+                              className="assignment-matrix-subject-head"
+                              title={subject.code}
+                            >
+                              <span className="assignment-subject-name">{subject.name}</span>
+                              <span className="assignment-subject-code">{subject.code}</span>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {classes.map((schoolClass) => (
+                          <tr key={schoolClass.id}>
+                            <th scope="row" className="assignment-matrix-class">
+                              <span className="assignment-class-name">{schoolClass.name}</span>
+                              <span className="assignment-class-level">
+                                {levelLabel(schoolClass.level)}
+                              </span>
+                            </th>
+                            {subjects.map((subject) => {
+                              const offered = subjectOfferedInClass(subject, schoolClass);
+                              const checked = hasAssignment(schoolClass.id, subject.id);
+                              const inputId = `assignment-${schoolClass.id}-${subject.id}`;
+                              return (
+                                <td
+                                  key={subject.id}
+                                  className={`assignment-matrix-cell${checked ? ' is-selected' : ''}${offered ? '' : ' is-na'}`}
+                                >
+                                  <label
+                                    className={`assignment-check${offered ? '' : ' is-disabled'}`}
+                                    htmlFor={inputId}
+                                    title={
+                                      offered
+                                        ? `Teach ${subject.name} in ${schoolClass.name}`
+                                        : `${subject.name} is not offered in ${schoolClass.name}`
+                                    }
+                                  >
+                                    <input
+                                      className="assignment-check-input"
+                                      type="checkbox"
+                                      id={inputId}
+                                      checked={checked}
+                                      disabled={!offered}
+                                      onChange={() => toggleAssignment(schoolClass.id, subject.id)}
+                                    />
+                                  </label>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="assignment-matrix-footer">
+                    <span><i className="bi bi-check-circle-fill" /> Tick = taught in this class</span>
+                    <span><i className="bi bi-dash-circle" /> Grey = not offered at this level</span>
+                  </div>
+                </div>
+                <div className="assignment-hint">
+                  <i className="bi bi-lightbulb" />
+                  <span>
+                    Example: tick <strong>ENGLISH</strong> on the <strong>P6A</strong> row only;
+                    leave P5A blank if this teacher does not teach English there.
+                  </span>
                 </div>
               </div>
               <div className="col-12">
