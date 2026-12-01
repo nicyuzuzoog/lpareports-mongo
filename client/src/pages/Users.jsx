@@ -258,7 +258,7 @@ export default function Users() {
     <>
       <PageHeader
         title="User accounts"
-        subtitle="Super Admins manage all roles. Dean of Studies teachers manage teacher accounts and class assignments."
+        subtitle="Super Admins manage all roles. Dean of Studies teachers manage teacher accounts; subjects are assigned per class below."
       >
         {canManage ? (
           <button type="button" className="btn btn-brand" onClick={openCreate}>
