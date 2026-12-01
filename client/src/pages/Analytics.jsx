@@ -107,6 +107,11 @@ export default function Analytics() {
   if (!overview) return null;
 
   const totals = overview.totals;
+  const levelRows = Object.entries(overview.byLevel || {}).map(([lvl, item]) => ({ level: lvl, ...item }));
+  const overallAverage = (() => {
+    const vals = levelRows.map((item) => item.average).filter((value) => value !== null && value !== undefined);
+    return vals.length ? vals.reduce((sum, value) => sum + value, 0) / vals.length : null;
+  })();
 
   return (
     <>
@@ -135,7 +140,7 @@ export default function Analytics() {
 
       <div className="row g-3 mb-4">
         <div className="col-6 col-xl-3">
-          <StatCard icon="bi-graph-up" label="School average" value={percent(totals.average)} note={`${totals.reports} reports`} tone="green" />
+          <StatCard icon="bi-graph-up" label="School average" value={percent(totals.average ?? overallAverage)} note={`${totals.reports} reports`} tone="green" />
         </div>
         <div className="col-6 col-xl-3">
           <StatCard icon="bi-people" label="Students assessed" value={totals.students} note={`${totals.classes} classes`} />
@@ -355,7 +360,7 @@ export default function Analytics() {
                   </div>
                   <div className="mt-4 pt-3 border-top">
                     <div className="section-title mb-2">Sections</div>
-                    {overview.byLevel.map((item) => (
+                    {levelRows.map((item) => (
                       <div className="d-flex justify-content-between align-items-center py-2 border-bottom" key={item.level}>
                         <div>
                           <div className="fw-650" style={{ fontSize: '0.82rem' }}>{levelLabel(item.level)}</div>
