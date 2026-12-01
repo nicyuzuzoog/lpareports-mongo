@@ -169,6 +169,7 @@ const MarkSchema = makeSchema(
     total: { type: Number, default: null },
     grade: { type: String, default: null },
     remark: { type: String, default: null },
+    reason: { type: String, default: null },
     competency: { type: String, default: null },
     teacherId: { type: String, default: null }
   },

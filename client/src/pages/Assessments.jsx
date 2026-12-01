@@ -8,6 +8,13 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading } from '../components/Feedback.jsx';
 import { TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
 import { computePreviewTotal, gradeFromScale, levelLabel } from '../utils/format.js';
+import {
+  NO_MARK_REASONS,
+  formatReason,
+  hasMarkValue,
+  reasonLabel,
+  splitReason
+} from '../utils/reasons.js';
 
 export default function Assessments() {
   const { user } = useAuth();
@@ -77,7 +84,8 @@ export default function Assessments() {
           caScore: student.mark?.caScore ?? '',
           examScore: student.mark?.examScore ?? '',
           competency: student.mark?.competency || '',
-          remark: student.mark?.remark || ''
+          remark: student.mark?.remark || '',
+          ...splitReason(student.mark?.reason)
         };
       });
       setEntries(nextEntries);
@@ -115,11 +123,16 @@ export default function Assessments() {
   const preview = useMemo(() => {
     return rows.map((student) => {
       const entry = entries[student.id] || {};
+      const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
+      const reason = formatReason(entry);
       const total = computePreviewTotal(entry.caScore, entry.examScore, caWeight, examWeight);
       return {
         studentId: student.id,
         total,
         grade: gradeFromScale(total, scale),
+        hasScore,
+        reason,
+        missingReason: !hasScore && !reason,
         locked: Boolean(student.reportStatus) && student.reportStatus !== 'DRAFT' && user.role === 'TEACHER'
       };
     });
@@ -132,20 +145,37 @@ export default function Assessments() {
     return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
   }, [preview]);
 
-  const canSave = Boolean(filters.classId && filters.subjectId && rows.length);
+  const missingReasonCount = preview.filter((item) => item.missingReason && !item.locked).length;
+  const canSave = Boolean(
+    filters.classId && filters.subjectId && rows.length && !missingReasonCount
+  );
   const hasLockedRows = preview.some((item) => item.locked);
 
   const save = async () => {
+    if (missingReasonCount) {
+      toast(
+        `${missingReasonCount} student(s) have no marks. Add a reason for each before saving.`,
+        'warning'
+      );
+      return;
+    }
+
     const records = rows.map((student) => {
       const entry = entries[student.id] || {};
       const locked = Boolean(student.reportStatus) && student.reportStatus !== 'DRAFT' && user.role === 'TEACHER';
+      const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
       return {
         studentId: student.id,
         caScore: locked ? student.mark?.caScore ?? null : entry.caScore === '' ? null : entry.caScore,
         midtermScore: student.mark?.midtermScore ?? null,
         examScore: locked ? student.mark?.examScore ?? null : entry.examScore === '' ? null : entry.examScore,
         competency: locked ? student.mark?.competency : entry.competency || null,
-        remark: locked ? student.mark?.remark : entry.remark || null
+        remark: locked ? student.mark?.remark : entry.remark || null,
+        reason: locked
+          ? student.mark?.reason || null
+          : hasScore
+            ? null
+            : formatReason(entry) || null
       };
     });
 
@@ -173,7 +203,7 @@ export default function Assessments() {
     <>
       <PageHeader
         title="Assessments"
-        subtitle="Record coursework and examination scores. Totals and grades are calculated automatically."
+        subtitle="Record coursework and end-of-term exam marks. Every student without marks must have a reason before saving."
       >
         <Link to="/reports" className="btn btn-outline-brand">
           <i className="bi bi-file-earmark-text me-2" />
@@ -259,6 +289,11 @@ export default function Assessments() {
         <span className="term-pill">
           <i className="bi bi-graph-up" /> Class average: {classAverage === null ? '—' : `${classAverage}%`}
         </span>
+        {missingReasonCount ? (
+          <span className="term-pill text-danger">
+            <i className="bi bi-exclamation-triangle" /> {missingReasonCount} missing reason(s)
+          </span>
+        ) : null}
         {hasLockedRows ? (
           <span className="term-pill" style={{ color: 'var(--warning)' }}>
             <i className="bi bi-lock" /> Some approved reports are locked
@@ -288,6 +323,7 @@ export default function Assessments() {
                   <th>Student</th>
                   <th style={{ width: 100 }}>Coursework</th>
                   <th style={{ width: 100 }}>Exam</th>
+                  <th style={{ width: 185 }}>Reason if no marks</th>
                   <th style={{ width: 80 }}>Total</th>
                   <th style={{ width: 70 }}>Grade</th>
                   {level !== 'UPPER_PRIMARY' ? <th style={{ width: 210 }}>Competency</th> : null}
@@ -332,6 +368,37 @@ export default function Assessments() {
                           placeholder="—"
                         />
                       </td>
+                      <td>
+                        <select
+                          className={`form-select form-select-sm reason-select${item?.missingReason ? ' is-required' : ''}`}
+                          value={entry.reasonCode || ''}
+                          onChange={(event) => updateEntry(student.id, 'reasonCode', event.target.value)}
+                          disabled={locked || Boolean(item?.hasScore)}
+                          title="Required when no coursework or exam mark is entered"
+                        >
+                          <option value="">—</option>
+                          {NO_MARK_REASONS.map((option) => (
+                            <option key={option.value} value={option.value}>{option.label}</option>
+                          ))}
+                        </select>
+                        {entry.reasonCode === 'OTHER' ? (
+                          <input
+                            type="text"
+                            maxLength={120}
+                            className="form-control form-control-sm reason-detail"
+                            value={entry.reasonDetail || ''}
+                            onChange={(event) => updateEntry(student.id, 'reasonDetail', event.target.value)}
+                            disabled={locked || Boolean(item?.hasScore)}
+                            placeholder="Specify reason…"
+                          />
+                        ) : null}
+                        {item?.missingReason ? (
+                          <div className="reason-required"><i className="bi bi-exclamation-circle" /> Required</div>
+                        ) : null}
+                        {item?.reason && !item?.missingReason ? (
+                          <div className="reason-saved"><i className="bi bi-check2" /> {reasonLabel(item.reason)}</div>
+                        ) : null}
+                      </td>
                       <td className="total-cell">{item?.total ?? '—'}</td>
                       <td>
                         <span className="fw-650">{item?.grade || '—'}</span>
@@ -375,6 +442,10 @@ export default function Assessments() {
             <div className="text-muted-2" style={{ fontSize: '0.76rem' }}>
               <i className="bi bi-info-circle me-1" />
               {selectedSubject ? `${selectedSubject.name} · ${schoolClass?.name} · ${filters.year}` : 'Select a subject'}
+              <span className="d-block mt-1">
+                <i className="bi bi-exclamation-circle me-1" />
+                No marks? Choose a reason (Absent, Sick, Exempted…). It will appear on the report.
+              </span>
             </div>
             <button type="button" className="btn btn-brand" onClick={save} disabled={!canSave || saving}>
               {saving ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-cloud-check me-2" />}

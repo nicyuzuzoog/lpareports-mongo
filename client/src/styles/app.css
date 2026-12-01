@@ -1246,6 +1246,46 @@ h1, h2, h3, h4, h5, h6 {
   padding: 0.3rem 0.4rem;
 }
 
+.reason-select {
+  font-size: 0.74rem;
+  padding: 0.25rem 0.35rem;
+  border-color: var(--line-strong);
+}
+
+.reason-select.is-required {
+  border-color: #d99a2b;
+  background: #fffbf2;
+}
+
+.reason-select:disabled {
+  background: #f5f7f9;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.reason-detail {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  padding: 0.25rem 0.35rem;
+}
+
+.reason-required,
+.reason-saved {
+  margin-top: 3px;
+  font-size: 0.64rem;
+  line-height: 1.2;
+}
+
+.reason-required {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.reason-saved {
+  color: var(--accent-dark);
+  overflow-wrap: anywhere;
+}
+
 .saved-flag {
   font-size: 0.65rem;
   color: var(--accent);

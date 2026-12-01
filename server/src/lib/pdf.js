@@ -230,9 +230,24 @@ function subjectTable(doc, payload, startY) {
 
     const score = mark.total;
     const passed = score !== null && score !== undefined ? Number(score) >= passMark : null;
-    const resultText = passed === null ? '-' : passed ? 'PASS' : 'FAIL';
-    const resultBg = passed === null ? COLORS.white : passed ? '#e9f7ef' : '#fff3cd';
-    const resultColor = passed === null ? COLORS.ink : passed ? COLORS.green : COLORS.amber;
+    const reasonText = mark.reason
+      ? String(mark.reason).replace(/^OTHER:\s*/i, '').slice(0, 12).toUpperCase()
+      : '';
+    const resultText = passed === null ? reasonText || '-' : passed ? 'PASS' : 'FAIL';
+    const resultBg = passed === null
+      ? reasonText
+        ? '#fff3cd'
+        : COLORS.white
+      : passed
+        ? '#e9f7ef'
+        : '#fff3cd';
+    const resultColor = passed === null
+      ? reasonText
+        ? COLORS.amber
+        : COLORS.ink
+      : passed
+        ? COLORS.green
+        : COLORS.amber;
 
     const values = isMidterm
       ? [index + 1, mark.subject, mark.expectedMark ?? 100, mark.midtermScore ?? '-', mark.grade || '-', resultText]

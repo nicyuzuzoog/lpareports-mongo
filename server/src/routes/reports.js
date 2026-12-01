@@ -60,7 +60,8 @@ const marksSchema = z.object({
       midtermScore: z.union([z.number(), z.string(), z.null()]).optional(),
       examScore: z.union([z.number(), z.string(), z.null()]).optional(),
       competency: z.string().trim().max(80).optional().nullable(),
-      remark: z.string().trim().max(120).optional().nullable()
+      remark: z.string().trim().max(120).optional().nullable(),
+      reason: z.string().trim().max(120).optional().nullable()
     })
   )
 });
@@ -691,6 +692,28 @@ router.patch(
       return Number.isNaN(parsed) ? null : parsed;
     };
 
+    const invalid = marks.find((entry) =>
+      [entry.caScore, entry.midtermScore, entry.examScore].some((value) => {
+        const score = nullableNumber(value);
+        return score !== null && (score < 0 || score > 100);
+      })
+    );
+    if (invalid) {
+      throw new HttpError(400, 'Coursework, mid-term and exam scores must be between 0 and 100.');
+    }
+    const missingReason = marks.filter(
+      (entry) =>
+        nullableNumber(entry.caScore) === null &&
+        nullableNumber(entry.examScore) === null &&
+        !String(entry.reason || '').trim()
+    );
+    if (missingReason.length) {
+      throw new HttpError(
+        400,
+        `Give a reason for ${missingReason.length} subject(s) without marks.`
+      );
+    }
+
     await prisma.$transaction(async (tx) => {
       for (const entry of marks) {
         const subject = subjectMap.get(entry.subjectId);
@@ -702,6 +725,7 @@ router.patch(
         // Mid-term is reported separately and never affects the weighted total.
         const total = computeTotal(ca, exam, settings);
         const gradeInfo = gradeFor(total, report.class.level, settings);
+        const hasScore = ca !== null || exam !== null;
         const payload = {
           campusId: req.user.campusId,
           caScore: ca,
@@ -710,6 +734,7 @@ router.patch(
           total,
           grade: gradeInfo.grade,
           remark: entry.remark || gradeInfo.remark,
+          reason: hasScore ? null : String(entry.reason || '').trim() || null,
           competency: assessmentCompetency(report.class.level, total, entry.competency),
           teacherId: req.user.id
         };

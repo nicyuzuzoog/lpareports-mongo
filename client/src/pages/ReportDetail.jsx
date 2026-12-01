@@ -15,6 +15,13 @@ import {
   reportTypeLabel,
   termLabel
 } from '../utils/format.js';
+import {
+  NO_MARK_REASONS,
+  formatReason,
+  hasMarkValue,
+  reasonLabel,
+  splitReason
+} from '../utils/reasons.js';
 
 const numberOrNull = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 
@@ -106,7 +113,8 @@ export default function ReportDetail() {
         midtermScore: mark.midtermScore ?? '',
         caScore: caScoreFor(mark),
         examScore: mark.examScore ?? '',
-        grade: mark.grade || '—'
+        grade: mark.grade || '—',
+        ...splitReason(mark.reason)
       }))
     );
     setGradesOpen(true);
@@ -114,14 +122,26 @@ export default function ReportDetail() {
 
   const saveGrades = async (event) => {
     event.preventDefault();
-    const payloadMarks = grades.map((mark) => ({
-      subjectId: mark.subjectId,
-      midtermScore: numberOrNull(mark.midtermScore),
-      caScore: numberOrNull(mark.caScore),
-      examScore: numberOrNull(mark.examScore)
-    }));
+    const payloadMarks = grades.map((mark) => {
+      const hasScore = hasMarkValue(mark.caScore) || hasMarkValue(mark.examScore);
+      return {
+        subjectId: mark.subjectId,
+        midtermScore: numberOrNull(mark.midtermScore),
+        caScore: numberOrNull(mark.caScore),
+        examScore: numberOrNull(mark.examScore),
+        reason: hasScore ? null : formatReason(mark) || null
+      };
+    });
     if (payloadMarks.some((mark) => !mark.subjectId)) {
       toast('Some subjects could not be matched to the subject list.', 'danger');
+      return;
+    }
+    const missingReason = grades.filter(
+      (mark) =>
+        !(hasMarkValue(mark.caScore) || hasMarkValue(mark.examScore)) && !formatReason(mark)
+    ).length;
+    if (missingReason) {
+      toast(`Give a reason for ${missingReason} subject(s) without marks.`, 'warning');
       return;
     }
     setBusy('grades');
@@ -300,6 +320,7 @@ export default function ReportDetail() {
                   <th style={{ width: 110 }}>Mid-term</th>
                   <th style={{ width: 100 }}>C/W</th>
                   <th style={{ width: 100 }}>Exam</th>
+                  <th style={{ width: 175 }}>Reason if no marks</th>
                   <th style={{ width: 80 }}>Total</th>
                   <th style={{ width: 70 }}>Grade</th>
                 </tr>
@@ -349,6 +370,41 @@ export default function ReportDetail() {
                           )
                         }
                       />
+                    </td>
+                    <td>
+                      <select
+                        className="form-select form-select-sm reason-select"
+                        value={mark.reasonCode || ''}
+                        disabled={hasMarkValue(mark.caScore) || hasMarkValue(mark.examScore)}
+                        onChange={(event) =>
+                          setGrades((prev) =>
+                            prev.map((item, i) => (i === index ? { ...item, reasonCode: event.target.value } : item))
+                          )
+                        }
+                      >
+                        <option value="">—</option>
+                        {NO_MARK_REASONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                      {mark.reasonCode === 'OTHER' ? (
+                        <input
+                          type="text"
+                          maxLength={120}
+                          className="form-control form-control-sm reason-detail"
+                          value={mark.reasonDetail || ''}
+                          disabled={hasMarkValue(mark.caScore) || hasMarkValue(mark.examScore)}
+                          placeholder="Specify reason…"
+                          onChange={(event) =>
+                            setGrades((prev) =>
+                              prev.map((item, i) => (i === index ? { ...item, reasonDetail: event.target.value } : item))
+                            )
+                          }
+                        />
+                      ) : null}
+                      {mark.reasonCode ? (
+                        <div className="reason-saved">{reasonLabel(formatReason(mark))}</div>
+                      ) : null}
                     </td>
                     <td className="total-cell">{previewTotal(mark) ?? '—'}</td>
                     <td className="fw-650">{mark.grade}</td>

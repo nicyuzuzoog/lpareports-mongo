@@ -76,6 +76,7 @@ export function markRows(report, settings, type = 'TERM') {
         total: type === 'MIDTERM' ? score : mark.total ?? null,
         grade: gradeInfo.grade,
         remark: gradeInfo.remark,
+        reason: mark.reason ?? null,
         points: gradeInfo.points,
         passed
       };

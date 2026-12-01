@@ -30,7 +30,8 @@ const recordSchema = z.object({
   midtermScore: z.union([z.number(), z.string(), z.null()]).optional(),
   examScore: z.union([z.number(), z.string(), z.null()]).optional(),
   competency: z.string().trim().max(80).optional().nullable(),
-  remark: z.string().trim().max(120).optional().nullable()
+  remark: z.string().trim().max(120).optional().nullable(),
+  reason: z.string().trim().max(120).optional().nullable()
 });
 
 const bulkSchema = z.object({
@@ -129,7 +130,8 @@ router.get(
                 total: mark.total,
                 grade: mark.grade,
                 competency: mark.competency,
-                remark: mark.remark
+                remark: mark.remark,
+                reason: mark.reason ?? null
               }
             : null
         };
@@ -229,6 +231,30 @@ router.post(
       return Number.isNaN(parsed) ? null : parsed;
     };
 
+    const invalidScore = data.records.find((record) =>
+      [record.caScore, record.midtermScore, record.examScore].some((value) => {
+        const score = nullableNumber(value);
+        return score !== null && (score < 0 || score > 100);
+      })
+    );
+    if (invalidScore) {
+      throw new HttpError(400, 'Coursework, mid-term and exam scores must be between 0 and 100.');
+    }
+
+    const missingReasonStudents = data.records
+      .filter((record) => {
+        const hasScore =
+          nullableNumber(record.caScore) !== null || nullableNumber(record.examScore) !== null;
+        return !hasScore && !String(record.reason || '').trim();
+      })
+      .map((record) => studentNames.get(record.studentId) || 'Unnamed student');
+    if (missingReasonStudents.length) {
+      throw new HttpError(
+        400,
+        `Give a reason for students without marks: ${missingReasonStudents.slice(0, 3).join(', ')}${missingReasonStudents.length > 3 ? '…' : ''}.`
+      );
+    }
+
     await prisma.$transaction(async (tx) => {
       for (const record of data.records) {
         // Explicit per-type lookup: a TERM card must never collide with a
@@ -264,6 +290,7 @@ router.post(
         const caScore = nullableNumber(record.caScore);
         const midtermScore = nullableNumber(record.midtermScore);
         const examScore = nullableNumber(record.examScore);
+        const hasScore = caScore !== null || examScore !== null;
         const total = computeTotal(caScore, examScore, settings);
         const gradeInfo = gradeFor(total, schoolClass.level, settings);
 
@@ -275,6 +302,7 @@ router.post(
           total,
           grade: gradeInfo.grade,
           remark: record.remark || gradeInfo.remark,
+          reason: hasScore ? null : String(record.reason || '').trim() || null,
           competency: assessmentCompetency(schoolClass.level, total, record.competency),
           teacherId: req.user.id
         };

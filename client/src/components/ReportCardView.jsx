@@ -1,5 +1,6 @@
 import logo from '../assets/logo.jpeg';
 import { classPosition, levelLabel, reportTypeLabel, termLabel } from '../utils/format.js';
+import { reasonLabel } from '../utils/reasons.js';
 
 const dash = (value) => (value === null || value === undefined || value === '' ? '—' : value);
 const percent = (value) =>
@@ -153,7 +154,12 @@ export default function ReportCardView({ report }) {
             {marks.length ? (
               marks.map((mark, index) => {
                 const passed = mark.passed;
-                const result = passed === null || passed === undefined ? '—' : passed ? 'PASS' : 'FAIL';
+                const result =
+                  passed === null || passed === undefined
+                    ? reasonLabel(mark.reason) || '—'
+                    : passed
+                      ? 'PASS'
+                      : 'FAIL';
                 return (
                   <tr key={mark.subjectId || mark.subject || index}>
                     <td>{index + 1}</td>
@@ -163,7 +169,7 @@ export default function ReportCardView({ report }) {
                     {isMidterm ? null : <td style={{ background: mark.examScore != null ? '#eef6ff' : undefined }}>{dash(mark.examScore)}</td>}
                     {isMidterm ? null : <td className="fw-bold" style={{ background: mark.total != null ? '#eef6ff' : undefined }}>{dash(mark.total)}</td>}
                     <td className="fw-bold">{dash(mark.grade)}</td>
-                    <td style={{ background: passed === true ? '#e9f7ef' : passed === false ? '#fff3cd' : undefined, color: passed === true ? '#1f7a4d' : passed === false ? '#a35c00' : undefined, fontWeight: 700 }}>{result}</td>
+                    <td style={{ background: passed === true ? '#e9f7ef' : passed === false ? '#fff3cd' : mark.reason ? '#fff3cd' : undefined, color: passed === true ? '#1f7a4d' : passed === false ? '#a35c00' : mark.reason ? '#a35c00' : undefined, fontWeight: 700 }} title={mark.reason ? reasonLabel(mark.reason) : undefined}>{result}</td>
                   </tr>
                 );
               })
