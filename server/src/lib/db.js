@@ -179,6 +179,21 @@ const RELATIONS = {
         return rows.map((row) => ({ ...row, subject: byId.get(row.subjectId) || null }));
       }
     },
+    assignments: {
+      model: 'TeacherAssignment',
+      load: async (doc) => {
+        const rows = await findDocs('teacherAssignment', { userId: doc.id });
+        const classes = await findDocs('schoolClass', { _id: { $in: rows.map((row) => row.classId) } });
+        const subjects = await findDocs('subject', { _id: { $in: rows.map((row) => row.subjectId) } });
+        const classById = new Map(classes.map((item) => [item.id, item]));
+        const subjectById = new Map(subjects.map((item) => [item.id, item]));
+        return rows.map((row) => ({
+          ...row,
+          class: classById.get(row.classId) || null,
+          subject: subjectById.get(row.subjectId) || null
+        }));
+      }
+    },
     classTeacherOf: {
       model: 'SchoolClass',
       load: (doc) => findDocs('schoolClass', { classTeacherId: doc.id })
@@ -211,6 +226,17 @@ const RELATIONS = {
   },
   TeacherSubject: {
     user: { model: 'User', load: async (doc) => (await findDocs('user', { _id: doc.userId || '' }))[0] || null },
+    subject: {
+      model: 'Subject',
+      load: async (doc) => (await findDocs('subject', { _id: doc.subjectId || '' }))[0] || null
+    }
+  },
+  TeacherAssignment: {
+    user: { model: 'User', load: async (doc) => (await findDocs('user', { _id: doc.userId || '' }))[0] || null },
+    class: {
+      model: 'SchoolClass',
+      load: async (doc) => (await findDocs('schoolClass', { _id: doc.classId || '' }))[0] || null
+    },
     subject: {
       model: 'Subject',
       load: async (doc) => (await findDocs('subject', { _id: doc.subjectId || '' }))[0] || null
@@ -446,7 +472,7 @@ async function count(modelKey, args = {}) {
 async function create(modelKey, args = {}) {
   const data = mapIdField(args.data || {});
   const nested = {};
-  for (const key of ['classes', 'subjects']) {
+  for (const key of ['classes', 'subjects', 'assignments']) {
     if (data[key]?.create) {
       nested[key] = data[key].create;
       delete data[key];
@@ -468,6 +494,14 @@ async function create(modelKey, args = {}) {
       subjectId: row.subjectId
     });
   }
+  for (const row of nested.assignments || []) {
+    await models.teacherAssignment.create({
+      campusId: row.campusId ?? doc.campusId,
+      userId: doc.id,
+      classId: row.classId,
+      subjectId: row.subjectId
+    });
+  }
   await attachIncludes(modelMeta[modelKey], [doc], args.include);
   return applySelect([doc], args.select)[0];
 }
@@ -477,16 +511,19 @@ async function updateById(modelKey, id, data = {}) {
   if (!record) return null;
 
   for (const [key, value] of Object.entries(data)) {
-    if (['classes', 'subjects'].includes(key) && value?.deleteMany !== undefined) {
-      const model = key === 'classes' ? 'teacherClass' : 'teacherSubject';
-      const field = key === 'classes' ? 'classId' : 'subjectId';
+    if (['classes', 'subjects', 'assignments'].includes(key) && value?.deleteMany !== undefined) {
+      const model =
+        key === 'classes'
+          ? 'teacherClass'
+          : key === 'subjects'
+            ? 'teacherSubject'
+            : 'teacherAssignment';
+      const fields = key === 'assignments' ? ['classId', 'subjectId'] : key === 'classes' ? ['classId'] : ['subjectId'];
       await models[model].deleteMany({ userId: id });
       for (const row of value.create || []) {
-        await models[model].create({
-          campusId: row.campusId ?? record.campusId,
-          userId: id,
-          [field]: row[field]
-        });
+        const payload = { campusId: row.campusId ?? record.campusId, userId: id };
+        for (const field of fields) payload[field] = row[field];
+        await models[model].create(payload);
       }
       continue;
     }
@@ -535,6 +572,7 @@ async function remove(modelKey, args = {}) {
   if (modelKey === 'user') {
     await models.teacherClass.deleteMany({ ...scope, userId: doc.id });
     await models.teacherSubject.deleteMany({ ...scope, userId: doc.id });
+    await models.teacherAssignment.deleteMany({ ...scope, userId: doc.id });
     await models.schoolClass.updateMany({ ...scope, classTeacherId: doc.id }, { $set: { classTeacherId: null } });
     await models.reportCard.updateMany({ ...scope, submittedById: doc.id }, { $set: { submittedById: null } });
     await models.reportCard.updateMany({ ...scope, approvedById: doc.id }, { $set: { approvedById: null } });
@@ -598,6 +636,7 @@ export const prisma = {
   user: modelApi('user'),
   teacherClass: modelApi('teacherClass'),
   teacherSubject: modelApi('teacherSubject'),
+  teacherAssignment: modelApi('teacherAssignment'),
   schoolClass: modelApi('schoolClass'),
   subject: modelApi('subject'),
   student: modelApi('student'),

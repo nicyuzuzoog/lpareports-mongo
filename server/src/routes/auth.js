@@ -54,7 +54,8 @@ router.post(
 
     const include = {
       classes: { include: { class: true } },
-      subjects: { include: { subject: true } }
+      subjects: { include: { subject: true } },
+      assignments: { include: { class: true, subject: true } }
     };
 
     // Match by email first. Most people have one account, so they do not need

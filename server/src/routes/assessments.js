@@ -13,7 +13,8 @@ import { getSettings } from '../lib/settings.js';
 import {
   authenticate,
   assertClassAccess,
-  teacherSubjectIds
+  teacherAssignmentPairs,
+  teacherSubjectIdsForClass
 } from '../middleware/auth.js';
 
 const router = Router();
@@ -68,7 +69,7 @@ router.get(
     );
 
     if (req.user.role === 'TEACHER') {
-      const assigned = teacherSubjectIds(req.user);
+      const assigned = teacherSubjectIdsForClass(req.user, String(classId));
       subjects = subjects.filter((subject) => assigned.includes(subject.id));
     }
 
@@ -158,8 +159,16 @@ router.post(
       throw new HttpError(400, `${subject.name} is not offered at ${schoolClass.name}.`);
     }
 
-    if (req.user.role === 'TEACHER' && !teacherSubjectIds(req.user).includes(subject.id)) {
-      throw new HttpError(403, 'You are not assigned to teach this subject.');
+    if (
+      req.user.role === 'TEACHER' &&
+      !teacherAssignmentPairs(req.user).some(
+        (pair) => pair.classId === data.classId && pair.subjectId === subject.id
+      )
+    ) {
+      throw new HttpError(
+        403,
+        'You are not assigned to teach this subject in this class.'
+      );
     }
 
     const studentIds = data.records.map((record) => record.studentId);

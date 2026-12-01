@@ -25,6 +25,13 @@ const classTeacherClassField = z.preprocess(
   z.string().trim().min(1).nullable().optional()
 );
 
+const assignmentSchema = z.array(
+  z.object({
+    classId: z.string().trim().min(1),
+    subjectId: z.string().trim().min(1)
+  })
+);
+
 const createSchema = z.object({
   name: z.string().trim().min(2, 'Name is required.'),
   email: emailSchema,
@@ -34,6 +41,7 @@ const createSchema = z.object({
   campusId: z.enum(['MAIN', 'RULINDO']).optional(),
   classIds: z.array(z.string()).default([]),
   subjectIds: z.array(z.string()).default([]),
+  assignments: assignmentSchema.default([]),
   canDelete: z.boolean().optional(),
   // Optional home class for a class teacher. Empty/null means "no class".
   classTeacherClassId: classTeacherClassField
@@ -48,6 +56,7 @@ const updateSchema = z.object({
   campusId: z.enum(['MAIN', 'RULINDO']).optional(),
   classIds: z.array(z.string()).optional(),
   subjectIds: z.array(z.string()).optional(),
+  assignments: assignmentSchema.optional(),
   isActive: z.boolean().optional(),
   canDelete: z.boolean().optional(),
   classTeacherClassId: classTeacherClassField
@@ -57,8 +66,79 @@ const permissionSchema = z.object({ canDelete: z.boolean() });
 
 const include = {
   classes: { include: { class: true } },
-  subjects: { include: { subject: true } }
+  subjects: { include: { subject: true } },
+  assignments: { include: { class: true, subject: true } }
 };
+
+function uniquePairs(pairs) {
+  const seen = new Set();
+  return pairs.filter((pair) => {
+    const key = `${pair.classId}:${pair.subjectId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function pairsFromLegacy(classIds = [], subjectIds = []) {
+  return uniquePairs(
+    classIds.flatMap((classId) =>
+      subjectIds.map((subjectId) => ({ classId, subjectId }))
+    )
+  );
+}
+
+/** Validate and normalise the class + subject pairs a teacher is allowed to assess. */
+async function resolveTeacherAssignments(
+  campusId,
+  role,
+  { assignments, classIds, subjectIds }
+) {
+  if (role !== 'TEACHER') return { assignments: [], classIds: [], subjectIds: [] };
+
+  const pairs = assignments?.length
+    ? uniquePairs(assignments)
+    : pairsFromLegacy(classIds || [], subjectIds || []);
+  if (!pairs.length) {
+    throw new HttpError(400, 'Select at least one class and one subject for this teacher.');
+  }
+
+  const nextClassIds = [...new Set(pairs.map((pair) => pair.classId))];
+  const nextSubjectIds = [...new Set(pairs.map((pair) => pair.subjectId))];
+
+  const [classes, subjects] = await Promise.all([
+    prisma.schoolClass.findMany({
+      where: { campusId, id: { in: nextClassIds } },
+      select: { id: true, name: true, level: true }
+    }),
+    prisma.subject.findMany({
+      where: { campusId, id: { in: nextSubjectIds }, isActive: true },
+      select: { id: true, name: true, levels: true }
+    })
+  ]);
+  if (classes.length !== nextClassIds.length) {
+    throw new HttpError(400, 'One or more selected classes do not exist.');
+  }
+  if (subjects.length !== nextSubjectIds.length) {
+    throw new HttpError(400, 'One or more selected subjects do not exist.');
+  }
+
+  const classById = new Map(classes.map((item) => [item.id, item]));
+  const subjectById = new Map(subjects.map((item) => [item.id, item]));
+  for (const pair of pairs) {
+    const schoolClass = classById.get(pair.classId);
+    const subject = subjectById.get(pair.subjectId);
+    const levels = Array.isArray(subject.levels) ? subject.levels : [];
+    if (!levels.includes(schoolClass.level)) {
+      throw new HttpError(
+        400,
+        `${subject.name || 'This subject'} is not offered in ${schoolClass.name || 'this class'}.`
+      );
+    }
+  }
+
+  return { assignments: pairs, classIds: nextClassIds, subjectIds: nextSubjectIds };
+}
 
 /**
  * Role rules:
@@ -70,19 +150,6 @@ function assertCanManageRole(actor, ...roles) {
   if (actor.role === 'SUPER_ADMIN') return;
   if (actor.role === 'DOS' && roles.every((role) => role === 'TEACHER')) return;
   throw new HttpError(403, 'Only the Super Admin can manage this role.');
-}
-
-async function assertTeacherAssignments(campusId, role, classIds, subjectIds) {
-  if (role !== 'TEACHER') return;
-  if (!classIds.length) throw new HttpError(400, 'Select at least one class for this teacher.');
-  if (!subjectIds.length) throw new HttpError(400, 'Select at least one subject for this teacher.');
-
-  const [classes, subjects] = await Promise.all([
-    prisma.schoolClass.count({ where: { campusId, id: { in: classIds } } }),
-    prisma.subject.count({ where: { campusId, id: { in: subjectIds } } })
-  ]);
-  if (classes !== classIds.length) throw new HttpError(400, 'One or more selected classes do not exist.');
-  if (subjects !== subjectIds.length) throw new HttpError(400, 'One or more selected subjects do not exist.');
 }
 
 /**
@@ -163,9 +230,9 @@ router.post(
       req.user.role === 'SUPER_ADMIN' ? data.campusId || req.user.campusId : req.user.campusId;
 
     const homeClassId = data.classTeacherClassId || null;
-    const classIds = [...data.classIds];
+    const resolved = await resolveTeacherAssignments(campusId, data.role, data);
+    const classIds = [...resolved.classIds];
     if (homeClassId && !classIds.includes(homeClassId)) classIds.push(homeClassId);
-    await assertTeacherAssignments(campusId, data.role, classIds, data.subjectIds);
 
     const existing = await prisma.user.findFirst({ where: { campusId, email: data.email } });
     if (existing) throw new HttpError(409, 'A user with this email already exists on this campus.');
@@ -186,7 +253,15 @@ router.post(
           create: classIds.map((classId) => ({ id: randomUUID(), campusId, classId }))
         },
         subjects: {
-          create: data.subjectIds.map((subjectId) => ({ id: randomUUID(), campusId, subjectId }))
+          create: resolved.subjectIds.map((subjectId) => ({ id: randomUUID(), campusId, subjectId }))
+        },
+        assignments: {
+          create: resolved.assignments.map((pair) => ({
+            id: randomUUID(),
+            campusId,
+            classId: pair.classId,
+            subjectId: pair.subjectId
+          }))
         }
       },
       include
@@ -239,10 +314,33 @@ router.patch(
     const homeClassProvided = Object.prototype.hasOwnProperty.call(data, 'classTeacherClassId');
     const nextHomeClassId = homeClassProvided ? data.classTeacherClassId || null : previousHomeClassId;
 
-    const nextClassIds = data.classIds ?? existing.classes.map((entry) => entry.classId);
+    const roleChanged = nextRole !== existing.role;
+    const assignmentsChanged =
+      data.assignments !== undefined ||
+      data.classIds !== undefined ||
+      data.subjectIds !== undefined ||
+      targetCampusId !== campusId ||
+      roleChanged;
+    const legacyClassIds = data.classIds ?? existing.classes.map((entry) => entry.classId);
+    const legacySubjectIds = data.subjectIds ?? existing.subjects.map((entry) => entry.subjectId);
+    const existingAssignments = (existing.assignments || []).map((pair) => ({
+      classId: pair.classId,
+      subjectId: pair.subjectId
+    }));
+    const sourceAssignments = data.assignments !== undefined
+      ? data.assignments
+      : targetCampusId !== campusId || nextRole !== 'TEACHER'
+        ? []
+        : existingAssignments;
+
+    const resolved = await resolveTeacherAssignments(targetCampusId, nextRole, {
+      assignments: sourceAssignments,
+      classIds: sourceAssignments.length ? [] : legacyClassIds,
+      subjectIds: sourceAssignments.length ? [] : legacySubjectIds
+    });
+    const nextClassIds = [...resolved.classIds];
     if (nextHomeClassId && !nextClassIds.includes(nextHomeClassId)) nextClassIds.push(nextHomeClassId);
-    const nextSubjectIds = data.subjectIds ?? existing.subjects.map((entry) => entry.subjectId);
-    await assertTeacherAssignments(targetCampusId, nextRole, nextClassIds, nextSubjectIds);
+    const nextSubjectIds = resolved.subjectIds;
 
     if (data.role && data.role !== 'SUPER_ADMIN') await assertNotLastSuperAdmin(existing.id, campusId);
     if (data.isActive === false) await assertNotLastSuperAdmin(existing.id, campusId);
@@ -278,7 +376,7 @@ router.patch(
       where: { id: existing.id, campusId },
       data: {
         ...update,
-        ...(data.classIds || homeClassProvided || targetCampusId !== campusId
+        ...(data.classIds || assignmentsChanged || homeClassProvided
           ? {
               classes: {
                 deleteMany: {},
@@ -286,11 +384,24 @@ router.patch(
               }
             }
           : {}),
-        ...(data.subjectIds || targetCampusId !== campusId
+        ...(data.subjectIds || assignmentsChanged
           ? {
               subjects: {
                 deleteMany: {},
                 create: nextSubjectIds.map((subjectId) => ({ id: randomUUID(), campusId: targetCampusId, subjectId }))
+              }
+            }
+          : {}),
+        ...(assignmentsChanged
+          ? {
+              assignments: {
+                deleteMany: {},
+                create: resolved.assignments.map((pair) => ({
+                  id: randomUUID(),
+                  campusId: targetCampusId,
+                  classId: pair.classId,
+                  subjectId: pair.subjectId
+                }))
               }
             }
           : {})

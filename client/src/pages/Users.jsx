@@ -18,11 +18,22 @@ const EMPTY_FORM = {
   classTeacherClassId: '',
   classIds: [],
   subjectIds: [],
+  assignments: [],
   isActive: true,
   canDelete: false
 };
 
 const ROLE_ORDER = { SUPER_ADMIN: 0, HEAD_TEACHER: 1, DOS: 2, TEACHER: 3 };
+
+function pairsFromLegacy(classIds = [], subjectIds = []) {
+  return classIds.flatMap((classId) =>
+    subjectIds.map((subjectId) => ({ classId, subjectId }))
+  );
+}
+
+function subjectOfferedInClass(subject, schoolClass) {
+  return Array.isArray(subject?.levels) && subject.levels.includes(schoolClass?.level);
+}
 
 function roleBadge(role) {
   const map = {
@@ -76,7 +87,7 @@ export default function Users() {
   }, [load, filters.search]);
 
   useEffect(() => {
-    Promise.all([api.get('/classes'), api.get('/subjects')])
+    Promise.all([api.get('/classes'), api.get('/subjects?active=true')])
       .then(([classData, subjectData]) => {
         setClasses(classData.classes);
         setSubjects(subjectData.subjects);
@@ -102,6 +113,12 @@ export default function Users() {
 
   const openEdit = (account) => {
     setEditing(account);
+    const assignments = account.assignments?.length
+      ? account.assignments.map((pair) => ({ classId: pair.classId, subjectId: pair.subjectId }))
+      : pairsFromLegacy(
+          account.classes.map((item) => item.id),
+          account.subjects.map((item) => item.id)
+        );
     setForm({
       name: account.name,
       email: account.email,
@@ -110,21 +127,37 @@ export default function Users() {
       role: account.role,
       campusId: account.campusId || currentUser.campusId || 'MAIN',
       classTeacherClassId: account.classTeacherClassId || '',
-      classIds: account.classes.map((item) => item.id),
-      subjectIds: account.subjects.map((item) => item.id),
+      classIds: [...new Set(assignments.map((pair) => pair.classId))],
+      subjectIds: [...new Set(assignments.map((pair) => pair.subjectId))],
+      assignments,
       isActive: account.isActive,
       canDelete: account.canDelete
     });
     setFormOpen(true);
   };
 
-  const toggleId = (field, id) => {
-    setForm((prev) => ({
-      ...prev,
-      [field]: prev[field].includes(id)
-        ? prev[field].filter((item) => item !== id)
-        : [...prev[field], id]
-    }));
+  const hasAssignment = (classId, subjectId) =>
+    form.assignments.some(
+      (pair) => pair.classId === classId && pair.subjectId === subjectId
+    );
+
+  const toggleAssignment = (classId, subjectId) => {
+    setForm((prev) => {
+      const exists = prev.assignments.some(
+        (pair) => pair.classId === classId && pair.subjectId === subjectId
+      );
+      const assignments = exists
+        ? prev.assignments.filter(
+            (pair) => !(pair.classId === classId && pair.subjectId === subjectId)
+          )
+        : [...prev.assignments, { classId, subjectId }];
+      return {
+        ...prev,
+        assignments,
+        classIds: [...new Set(assignments.map((pair) => pair.classId))],
+        subjectIds: [...new Set(assignments.map((pair) => pair.subjectId))]
+      };
+    });
   };
 
   const submit = async (event) => {
@@ -133,8 +166,16 @@ export default function Users() {
       toast('You do not have permission to manage this account.', 'danger');
       return;
     }
-    if (form.role === 'TEACHER' && (!form.classIds.length || !form.subjectIds.length)) {
-      toast('Select at least one class and one subject for the teacher.', 'warning');
+    const assignments =
+      form.role === 'TEACHER'
+        ? form.assignments.filter((pair) => {
+            const schoolClass = classes.find((item) => item.id === pair.classId);
+            const subject = subjects.find((item) => item.id === pair.subjectId);
+            return schoolClass && subject && subjectOfferedInClass(subject, schoolClass);
+          })
+        : [];
+    if (form.role === 'TEACHER' && !assignments.length) {
+      toast('Select at least one valid class and subject pair for the teacher.', 'warning');
       return;
     }
     if (!editing && form.password.length < 8) {
@@ -150,8 +191,11 @@ export default function Users() {
         role: form.role,
         campusId: isSuperAdmin ? form.campusId : undefined,
         classTeacherClassId: form.role === 'TEACHER' ? form.classTeacherClassId || null : null,
-        classIds: form.role === 'TEACHER' ? form.classIds : [],
-        subjectIds: form.role === 'TEACHER' ? form.subjectIds : [],
+        classIds: form.role === 'TEACHER'
+          ? [...new Set([...assignments.map((pair) => pair.classId), ...(form.classTeacherClassId ? [form.classTeacherClassId] : [])])]
+          : [],
+        subjectIds: form.role === 'TEACHER' ? [...new Set(assignments.map((pair) => pair.subjectId))] : [],
+        assignments,
         isActive: form.isActive,
         ...(isSuperAdmin ? { canDelete: form.canDelete } : {}),
         ...(form.password ? { password: form.password } : {})
@@ -327,24 +371,44 @@ export default function Users() {
                               </span>
                             </div>
                           ) : null}
-                          <div className="d-flex flex-wrap gap-1 mb-1">
-                            {account.classes.length ? (
-                              account.classes.map((item) => (
-                                <span key={item.id} className="badge badge-soft-info">
-                                  {item.name}
+                          {account.assignments?.length ? (
+                            <div className="d-flex flex-wrap gap-1">
+                              {account.assignments.map((pair) => (
+                                <span
+                                  key={`${pair.classId}:${pair.subjectId}`}
+                                  className="badge badge-soft-info"
+                                >
+                                  {pair.className ||
+                                    classes.find((item) => item.id === pair.classId)?.name ||
+                                    'Class'}
+                                  : {pair.subjectName ||
+                                    pair.subjectCode ||
+                                    'Subject'}
                                 </span>
-                              ))
-                            ) : (
-                              <span className="text-muted-2">No classes</span>
-                            )}
-                          </div>
-                          <div className="d-flex flex-wrap gap-1">
-                            {account.subjects.map((item) => (
-                              <span key={item.id} className="badge badge-soft-muted">
-                                {item.name}
-                              </span>
-                            ))}
-                          </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <>
+                              <div className="d-flex flex-wrap gap-1 mb-1">
+                                {account.classes.length ? (
+                                  account.classes.map((item) => (
+                                    <span key={item.id} className="badge badge-soft-info">
+                                      {item.name}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-muted-2">No classes</span>
+                                )}
+                              </div>
+                              <div className="d-flex flex-wrap gap-1">
+                                {account.subjects.map((item) => (
+                                  <span key={item.id} className="badge badge-soft-muted">
+                                    {item.name}
+                                  </span>
+                                ))}
+                              </div>
+                            </>
+                          )}
                         </>
                       ) : (
                         <span className="text-muted-2">Whole school access</span>
@@ -523,7 +587,14 @@ export default function Users() {
                 className="form-select"
                 value={form.campusId}
                 onChange={(event) =>
-                  setForm((prev) => ({ ...prev, campusId: event.target.value, classTeacherClassId: '', classIds: [], subjectIds: [] }))
+                  setForm((prev) => ({
+                    ...prev,
+                    campusId: event.target.value,
+                    classTeacherClassId: '',
+                    classIds: [],
+                    subjectIds: [],
+                    assignments: []
+                  }))
                 }
                 disabled={editing?.isGlobal === true}
               >
@@ -594,56 +665,75 @@ export default function Users() {
                   Optional. A class teacher may register students into this class only.
                 </div>
               </div>
-              <div className="col-md-6">
-                <label className="form-label">Classes taught *</label>
+              <div className="col-12">
+                <label className="form-label">Classes & subjects taught *</label>
                 <div
                   className="border rounded-3 p-2"
-                  style={{ maxHeight: 170, overflowY: 'auto' }}
+                  style={{ maxHeight: 280, overflow: 'auto' }}
                 >
-                  {classes.map((schoolClass) => (
-                    <div className="form-check" key={schoolClass.id}>
-                      <input
-                        className="form-check-input"
-                        type="checkbox"
-                        id={`class-${schoolClass.id}`}
-                        checked={form.classIds.includes(schoolClass.id)}
-                        onChange={() => toggleId('classIds', schoolClass.id)}
-                      />
-                      <label className="form-check-label" htmlFor={`class-${schoolClass.id}`}>
-                        {schoolClass.name}{' '}
-                        <span className="text-muted-2">({levelLabel(schoolClass.level)})</span>
-                      </label>
-                    </div>
-                  ))}
+                  <table className="table-clean" style={{ minWidth: 780 }}>
+                    <thead>
+                      <tr>
+                        <th className="text-start">Class</th>
+                        {subjects.map((subject) => (
+                          <th key={subject.id} className="text-center" title={subject.code}>
+                            {subject.name}
+                            <div className="text-muted-2" style={{ fontSize: '0.62rem' }}>
+                              {subject.code}
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {classes.map((schoolClass) => (
+                        <tr key={schoolClass.id}>
+                          <td className="text-start">
+                            <div className="fw-650">{schoolClass.name}</div>
+                            <div className="text-muted-2" style={{ fontSize: '0.68rem' }}>
+                              {levelLabel(schoolClass.level)}
+                            </div>
+                          </td>
+                          {subjects.map((subject) => {
+                            const offered = subjectOfferedInClass(subject, schoolClass);
+                            const inputId = `assignment-${schoolClass.id}-${subject.id}`;
+                            return (
+                              <td key={subject.id} className="text-center">
+                                <input
+                                  className="form-check-input"
+                                  type="checkbox"
+                                  id={inputId}
+                                  checked={hasAssignment(schoolClass.id, subject.id)}
+                                  disabled={!offered}
+                                  title={
+                                    offered
+                                      ? `Teach ${subject.name} in ${schoolClass.name}`
+                                      : `${subject.name} is not offered in ${schoolClass.name}`
+                                  }
+                                  onChange={() => toggleAssignment(schoolClass.id, subject.id)}
+                                />
+                                <label className="visually-hidden" htmlFor={inputId}>
+                                  {subject.name} in {schoolClass.name}
+                                </label>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
-              <div className="col-md-6">
-                <label className="form-label">Subjects taught *</label>
-                <div
-                  className="border rounded-3 p-2"
-                  style={{ maxHeight: 170, overflowY: 'auto' }}
-                >
-                  {subjects.map((subject) => (
-                    <div className="form-check" key={subject.id}>
-                      <input
-                        className="form-check-input"
-                        type="checkbox"
-                        id={`subject-${subject.id}`}
-                        checked={form.subjectIds.includes(subject.id)}
-                        onChange={() => toggleId('subjectIds', subject.id)}
-                      />
-                      <label className="form-check-label" htmlFor={`subject-${subject.id}`}>
-                        {subject.name} <span className="text-muted-2">({subject.code})</span>
-                      </label>
-                    </div>
-                  ))}
+                <div className="text-muted-2 mt-1" style={{ fontSize: '0.72rem' }}>
+                  Tick only the subjects this teacher actually teaches in each class. For example,
+                  tick English on the P6 row without ticking it on P5. Greyed-out ticks are subjects
+                  not offered at that level.
                 </div>
               </div>
               <div className="col-12">
                 <div className="alert alert-info mb-0">
                   <i className="bi bi-info-circle me-1" />
-                  Teachers can only record assessments for the classes and subjects selected here.
-                  The subject list includes Swahili where it is offered.
+                  A subject ticked in one class does not grant access to the same subject in another
+                  class. Teachers can only record assessments for the exact pairs above.
                 </div>
               </div>
             </>

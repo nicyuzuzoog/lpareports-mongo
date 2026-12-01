@@ -22,6 +22,15 @@ export function publicUser(user) {
       id: entry.subject.id,
       name: entry.subject.name,
       code: entry.subject.code
+    })),
+    assignments: (user.assignments || []).map((entry) => ({
+      id: entry.id,
+      classId: entry.classId,
+      subjectId: entry.subjectId,
+      className: entry.class?.name || '',
+      classLevel: entry.class?.level || '',
+      subjectName: entry.subject?.name || '',
+      subjectCode: entry.subject?.code || ''
     }))
   };
 }

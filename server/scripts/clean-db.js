@@ -21,6 +21,7 @@ const ADMIN_EMAIL = String(process.env.SEED_ADMIN_EMAIL || 'nicjbdede@gmail.com'
 const DATA_MODELS = [
   'teacherClass',
   'teacherSubject',
+  'teacherAssignment',
   'schoolClass',
   'subject',
   'student',

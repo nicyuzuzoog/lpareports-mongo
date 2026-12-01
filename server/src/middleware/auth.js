@@ -23,7 +23,8 @@ export async function authenticate(req, res, next) {
       where: { id: payload.sub ?? payload.id },
       include: {
         classes: { include: { class: true } },
-        subjects: { include: { subject: true } }
+        subjects: { include: { subject: true } },
+        assignments: { include: { class: true, subject: true } }
       }
     });
 
@@ -106,6 +107,34 @@ export function teacherClassIds(user) {
 export function teacherSubjectIds(user) {
   return (user.subjects || [])
     .filter((entry) => (entry.campusId ?? entry.subject?.campusId) === user.campusId)
+    .map((entry) => entry.subjectId);
+}
+
+/**
+ * Authoritative class + subject pairs for a teacher. Existing accounts without
+ * explicit pairs fall back to the old "all classes x all subjects" behaviour so
+ * deployments upgrade without losing access.
+ */
+export function teacherAssignmentPairs(user) {
+  const campusId = user.campusId;
+  const pairs = (user.assignments || [])
+    .filter((entry) => (entry.campusId ?? entry.class?.campusId ?? campusId) === campusId)
+    .filter((entry) => entry.classId && entry.subjectId)
+    .map((entry) => ({ classId: entry.classId, subjectId: entry.subjectId }));
+
+  if (!pairs.length && !(user.assignments || []).length) {
+    const classes = teacherClassIds(user);
+    const subjects = teacherSubjectIds(user);
+    return classes.flatMap((classId) =>
+      subjects.map((subjectId) => ({ classId, subjectId }))
+    );
+  }
+  return pairs;
+}
+
+export function teacherSubjectIdsForClass(user, classId) {
+  return teacherAssignmentPairs(user)
+    .filter((entry) => entry.classId === String(classId))
     .map((entry) => entry.subjectId);
 }
 

@@ -65,6 +65,20 @@ const TeacherSubjectSchema = makeSchema({
 });
 TeacherSubjectSchema.index({ campusId: 1, userId: 1, subjectId: 1 }, { unique: true });
 
+// A teacher can teach the same subject in some classes but not others, so the
+// class + subject pair is the authoritative assignment for assessments.
+const TeacherAssignmentSchema = makeSchema({
+  campusId: campusField,
+  userId: { type: String, required: true },
+  classId: { type: String, required: true },
+  subjectId: { type: String, required: true }
+});
+TeacherAssignmentSchema.index(
+  { campusId: 1, userId: 1, classId: 1, subjectId: 1 },
+  { unique: true }
+);
+TeacherAssignmentSchema.index({ campusId: 1, userId: 1 });
+
 const SchoolClassSchema = makeSchema(
   {
     campusId: campusField,
@@ -226,6 +240,7 @@ export const models = {
   user: mongoose.model('User', UserSchema),
   teacherClass: mongoose.model('TeacherClass', TeacherClassSchema),
   teacherSubject: mongoose.model('TeacherSubject', TeacherSubjectSchema),
+  teacherAssignment: mongoose.model('TeacherAssignment', TeacherAssignmentSchema),
   schoolClass: mongoose.model('SchoolClass', SchoolClassSchema),
   subject: mongoose.model('Subject', SubjectSchema),
   student: mongoose.model('Student', StudentSchema),
@@ -240,6 +255,7 @@ export const modelMeta = {
   user: 'User',
   teacherClass: 'TeacherClass',
   teacherSubject: 'TeacherSubject',
+  teacherAssignment: 'TeacherAssignment',
   schoolClass: 'SchoolClass',
   subject: 'Subject',
   student: 'Student',
@@ -258,6 +274,7 @@ export async function connectMongo(uri) {
     'user',
     'teacherClass',
     'teacherSubject',
+    'teacherAssignment',
     'schoolClass',
     'subject',
     'student',
