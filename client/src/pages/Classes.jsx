@@ -65,7 +65,7 @@ export default function Classes() {
     return LEVELS.map((level) => ({
       ...level,
       classes: sorted.filter((item) => item.level === level.value)
-    })).filter((group) => group.classes.length);
+    }));
   }, [classes]);
 
   const totalStudents = classes.reduce((sum, item) => sum + item.studentCount, 0);
@@ -170,66 +170,74 @@ export default function Classes() {
               </span>
               <span className="badge badge-soft-info">{group.classes.length} classes</span>
             </div>
-            <div className="table-responsive">
-              <table className="table-clean">
-                <thead>
-                  <tr>
-                    <th>Class</th>
-                    <th>Class teacher</th>
-                    <th>Students</th>
-                    <th>Report cards</th>
-                    <th className="text-end">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.classes.map((schoolClass) => (
-                    <tr key={schoolClass.id}>
-                      <td className="fw-650">{schoolClass.name}</td>
-                      <td>
-                        {schoolClass.classTeacher ? (
-                          schoolClass.classTeacher.name
-                        ) : (
-                          <span className="text-muted-2">Not assigned</span>
-                        )}
-                      </td>
-                      <td>{schoolClass.studentCount}</td>
-                      <td>{schoolClass.reportCount}</td>
-                      <td className="text-end">
-                        <div className="d-inline-flex gap-1">
-                          <Link
-                            to={`/analytics/class/${schoolClass.id}`}
-                            className="btn btn-sm btn-outline-brand"
-                            title="Class analytics"
-                          >
-                            <i className="bi bi-graph-up" />
-                          </Link>
-                          {canManage ? (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-brand"
-                                title="Edit class"
-                                onClick={() => openEdit(schoolClass)}
-                              >
-                                <i className="bi bi-pencil" />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-soft-danger"
-                                title="Delete class"
-                                onClick={() => remove(schoolClass)}
-                              >
-                                <i className="bi bi-trash" />
-                              </button>
-                            </>
-                          ) : null}
-                        </div>
-                      </td>
+            {group.classes.length ? (
+              <div className="table-responsive">
+                <table className="table-clean">
+                  <thead>
+                    <tr>
+                      <th>Class</th>
+                      <th>Class teacher</th>
+                      <th>Students</th>
+                      <th>Report cards</th>
+                      <th className="text-end">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {group.classes.map((schoolClass) => (
+                      <tr key={schoolClass.id}>
+                        <td className="fw-650">{schoolClass.name}</td>
+                        <td>
+                          {schoolClass.classTeacher ? (
+                            schoolClass.classTeacher.name
+                          ) : (
+                            <span className="text-muted-2">Not assigned</span>
+                          )}
+                        </td>
+                        <td>{schoolClass.studentCount}</td>
+                        <td>{schoolClass.reportCount}</td>
+                        <td className="text-end">
+                          <div className="d-inline-flex gap-1">
+                            <Link
+                              to={`/analytics/class/${schoolClass.id}`}
+                              className="btn btn-sm btn-outline-brand"
+                              title="Class analytics"
+                            >
+                              <i className="bi bi-graph-up" />
+                            </Link>
+                            {canManage ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-brand"
+                                  title="Edit class"
+                                  onClick={() => openEdit(schoolClass)}
+                                >
+                                  <i className="bi bi-pencil" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-soft-danger"
+                                  title="Delete class"
+                                  onClick={() => remove(schoolClass)}
+                                >
+                                  <i className="bi bi-trash" />
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-3 text-muted-2" style={{ fontSize: '0.82rem' }}>
+                <i className="bi bi-info-circle me-1" />
+                No {group.label.toLowerCase()} classes yet.
+                {canManage ? ' Use “Add class” to create one.' : ''}
+              </div>
+            )}
           </div>
         ))
       ) : (

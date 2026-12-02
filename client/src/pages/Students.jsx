@@ -91,7 +91,7 @@ function StudentForm({ show, onClose, onSaved, classes, editing, user, registrat
           <button type="button" className="btn btn-outline-brand" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" form="student-form" className="btn btn-brand" disabled={busy || !registrationEnabled}>
+          <button type="submit" form="student-form" className="btn btn-brand" disabled={busy || (!editing && !registrationEnabled)}>
             {busy ? <span className="spinner-border spinner-border-sm me-2" /> : null}
             {editing ? 'Save changes' : 'Register student'}
           </button>
@@ -99,11 +99,11 @@ function StudentForm({ show, onClose, onSaved, classes, editing, user, registrat
       }
     >
       {error ? <ErrorAlert error={error} /> : null}
-      {!registrationEnabled ? (
+      {!editing && !registrationEnabled ? (
         <div className="alert alert-warning">
           <i className="bi bi-lock me-1" />
-          Student registration is currently disabled by the Super Admin. The form is read-only and
-          submissions are disabled.
+          Student registration is currently disabled by the Super Admin. You can still edit existing
+          students, but new registrations are disabled.
         </div>
       ) : null}
       <form id="student-form" onSubmit={submit}>
