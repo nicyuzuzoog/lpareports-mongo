@@ -145,13 +145,18 @@ export default function Assessments() {
     return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
   }, [preview]);
 
+  const termClosed = settings?.termStatus?.[String(filters.year)]?.[filters.term] === 'CLOSED';
   const missingReasonCount = preview.filter((item) => item.missingReason && !item.locked).length;
   const canSave = Boolean(
-    filters.classId && filters.subjectId && rows.length && !missingReasonCount
+    filters.classId && filters.subjectId && rows.length && !missingReasonCount && !termClosed
   );
   const hasLockedRows = preview.some((item) => item.locked);
 
   const save = async () => {
+    if (termClosed) {
+      toast('This term is closed. Open it in Settings before entering marks.', 'warning');
+      return;
+    }
     if (missingReasonCount) {
       toast(
         `${missingReasonCount} student(s) have no marks. Add a reason for each before saving.`,
@@ -289,6 +294,11 @@ export default function Assessments() {
         <span className="term-pill">
           <i className="bi bi-graph-up" /> Class average: {classAverage === null ? '—' : `${classAverage}%`}
         </span>
+        {termClosed ? (
+          <span className="term-pill text-danger">
+            <i className="bi bi-lock-fill" /> Term closed — open in Settings to enter marks
+          </span>
+        ) : null}
         {missingReasonCount ? (
           <span className="term-pill text-danger">
             <i className="bi bi-exclamation-triangle" /> {missingReasonCount} missing reason(s)
@@ -334,7 +344,7 @@ export default function Assessments() {
                 {rows.map((student, index) => {
                   const entry = entries[student.id] || {};
                   const item = preview.find((row) => row.studentId === student.id);
-                  const locked = item?.locked;
+                  const locked = item?.locked || termClosed;
                   return (
                     <tr key={student.id}>
                       <td className="text-muted-2">{index + 1}</td>

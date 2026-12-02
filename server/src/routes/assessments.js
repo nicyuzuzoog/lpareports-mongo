@@ -9,7 +9,7 @@ import {
   computeTotal,
   gradeFor
 } from '../lib/grading.js';
-import { getSettings } from '../lib/settings.js';
+import { getSettings, isTermOpen } from '../lib/settings.js';
 import {
   authenticate,
   assertClassAccess,
@@ -187,6 +187,12 @@ router.post(
     }
 
     const settings = await getSettings(req.user.campusId);
+    if (!isTermOpen(settings, data.year, data.term)) {
+      throw new HttpError(
+        403,
+        `${data.term.replace('TERM', 'Term ')} ${data.year} is closed. Open it in Settings before entering marks.`
+      );
+    }
     const existingCards = await prisma.reportCard.findMany({
       where: {
         campusId: req.user.campusId,

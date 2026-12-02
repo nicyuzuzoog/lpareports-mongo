@@ -88,7 +88,8 @@ export function defaultSettingsFor(campusId = 'MAIN') {
     lowPerformanceMinSubjects: 2,
     courseworkWeight: 40,
     examWeight: 60,
-    gradingScales: DEFAULT_GRADING_SCALES
+    gradingScales: DEFAULT_GRADING_SCALES,
+    termStatus: {}
   };
 }
 

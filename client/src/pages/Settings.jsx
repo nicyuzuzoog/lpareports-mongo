@@ -4,13 +4,14 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { ErrorAlert, Loading } from '../components/Feedback.jsx';
-import { LEVELS } from '../utils/constants.js';
-import { levelLabel } from '../utils/format.js';
+import { LEVELS, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
+import { levelLabel, termLabel } from '../utils/format.js';
 
 const TABS = [
   { key: 'school', label: 'School profile', icon: 'bi-building', roles: ['SUPER_ADMIN'] },
   { key: 'grading', label: 'Grading scales', icon: 'bi-list-ol', roles: ['SUPER_ADMIN', 'DOS'] },
   { key: 'weights', label: 'Assessment weights', icon: 'bi-calculator', roles: ['SUPER_ADMIN'] },
+  { key: 'terms', label: 'Term control', icon: 'bi-calendar2-check', roles: ['SUPER_ADMIN', 'DOS'] },
   { key: 'system', label: 'System controls', icon: 'bi-shield-check', roles: ['SUPER_ADMIN'] },
   { key: 'criteria', label: 'Analysis criteria', icon: 'bi-sliders' }
 ];
@@ -31,6 +32,8 @@ export default function Settings() {
   const [systemSettings, setSystemSettings] = useState(null);
   const [systemError, setSystemError] = useState(null);
   const [registrationBusy, setRegistrationBusy] = useState(false);
+  const [termYear, setTermYear] = useState(currentYear);
+  const [termBusy, setTermBusy] = useState('');
 
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const canEditGrading = ['SUPER_ADMIN', 'DOS'].includes(user.role);
@@ -197,6 +200,29 @@ export default function Settings() {
       toast(err.message, 'danger');
     } finally {
       setSavingCriteria(false);
+    }
+  };
+
+  const termIsOpen = (year, term) =>
+    settings?.termStatus?.[String(year)]?.[term] !== 'CLOSED';
+
+  const toggleTerm = async (year, term) => {
+    const nextStatus = termIsOpen(year, term) ? 'CLOSED' : 'OPEN';
+    const key = `${year}:${term}`;
+    setTermBusy(key);
+    try {
+      const data = await api.patch('/settings/term-status', {
+        year: Number(year),
+        term,
+        status: nextStatus
+      });
+      setSettings((prev) => ({ ...prev, termStatus: data.settings.termStatus }));
+      setForm((prev) => (prev ? { ...prev, termStatus: data.settings.termStatus } : prev));
+      toast(`${termLabel(term)} ${year} ${nextStatus === 'CLOSED' ? 'closed' : 'opened'}.`);
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setTermBusy('');
     }
   };
 
@@ -581,6 +607,79 @@ export default function Settings() {
             </button>
           </div>
         </form>
+      ) : null}
+
+      {tab === 'terms' && ['SUPER_ADMIN', 'DOS'].includes(user.role) ? (
+        <div className="card-soft mb-4">
+          <div className="card-header">
+            <span>
+              <i className="bi bi-calendar2-check me-2 text-muted-2" /> Academic term control
+            </span>
+            <div className="d-flex align-items-center gap-2">
+              <label className="form-label mb-0 text-muted-2" style={{ fontSize: '0.72rem' }}>Year</label>
+              <select
+                className="form-select form-select-sm"
+                style={{ width: 110 }}
+                value={termYear}
+                onChange={(event) => setTermYear(Number(event.target.value))}
+              >
+                {YEAR_OPTIONS.map((year) => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="card-body">
+            <div className="alert alert-info mb-3">
+              <i className="bi bi-info-circle me-1" />
+              Close a term when it is finished. While closed, teachers and staff cannot enter or edit
+              marks for that term. You can still download reports. Open the term again if corrections are needed.
+            </div>
+            <div className="d-flex flex-column gap-3">
+              {TERMS.filter((t) => t.value !== 'ANNUAL').map((term) => {
+                const open = termIsOpen(termYear, term.value);
+                const busy = termBusy === `${termYear}:${term.value}`;
+                return (
+                  <div
+                    key={term.value}
+                    className="d-flex flex-wrap align-items-center justify-content-between gap-3 p-3 border rounded-3"
+                    style={{ background: open ? 'var(--surface)' : '#fff8f0', borderColor: open ? 'var(--line)' : '#f0d9b5' }}
+                  >
+                    <div>
+                      <div className="fw-650">
+                        <i className={`bi ${open ? 'bi-unlock' : 'bi-lock-fill'} me-2`} style={{ color: open ? 'var(--accent)' : 'var(--warning)' }} />
+                        {term.label} — {termYear}
+                      </div>
+                      <div className="text-muted-2 mt-1" style={{ fontSize: '0.74rem' }}>
+                        {open
+                          ? 'Open: assessments can be entered for this term.'
+                          : 'Closed: assessment entry is blocked for this term.'}
+                      </div>
+                    </div>
+                    <div className="d-flex align-items-center gap-2">
+                      <span className={`badge ${open ? 'badge-soft-success' : 'badge-soft-warning'}`}>
+                        {open ? 'Open' : 'Closed'}
+                      </span>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${open ? 'btn-outline-danger' : 'btn-brand'}`}
+                        disabled={Boolean(termBusy)}
+                        onClick={() => toggleTerm(termYear, term.value)}
+                      >
+                        {busy ? (
+                          <span className="spinner-border spinner-border-sm me-1" />
+                        ) : (
+                          <i className={`bi ${open ? 'bi-lock' : 'bi-unlock'} me-1`} />
+                        )}
+                        {open ? 'Close term' : 'Open term'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {tab === 'system' && isSuperAdmin ? (

@@ -194,7 +194,9 @@ const SettingSchema = new Schema(
     lowPerformanceThreshold: { type: Number, default: 40 },
     lowPerformanceMinSubjects: { type: Number, default: 2 },
     courseworkWeight: { type: Number, default: 40 },
-    examWeight: { type: Number, default: 60 }
+    examWeight: { type: Number, default: 60 },
+    // { "2026": { TERM1: "OPEN"|"CLOSED", TERM2: ..., TERM3: ... } }
+    termStatus: { type: Schema.Types.Mixed, default: () => ({}) }
   },
   {
     timestamps: true,

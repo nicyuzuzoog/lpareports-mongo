@@ -4,6 +4,35 @@ import { defaultSettingsFor } from '../lib/grading.js';
 // One settings document (and one cache entry) per campus.
 const cache = new Map();
 
+export const TERM_VALUES = ['TERM1', 'TERM2', 'TERM3'];
+
+export function normalizeTermStatus(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [yearKey, terms] of Object.entries(raw)) {
+    const year = Number(yearKey);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) continue;
+    if (!terms || typeof terms !== 'object' || Array.isArray(terms)) continue;
+    const clean = {};
+    for (const term of TERM_VALUES) {
+      const value = String(terms[term] || '').toUpperCase();
+      if (value === 'OPEN' || value === 'CLOSED') clean[term] = value;
+    }
+    if (Object.keys(clean).length) out[String(year)] = clean;
+  }
+  return out;
+}
+
+export function isTermOpen(settings, year, term) {
+  const yearKey = String(year);
+  const status = settings?.termStatus?.[yearKey]?.[String(term).toUpperCase()];
+  return status !== 'CLOSED';
+}
+
+function withDefaults(settings) {
+  return { ...defaultSettingsFor(settings?.id || 'MAIN'), ...settings, termStatus: normalizeTermStatus(settings?.termStatus) };
+}
+
 export async function getSettings(campusId = 'MAIN', force = false) {
   if (cache.has(campusId) && !force) return cache.get(campusId);
 
@@ -13,6 +42,7 @@ export async function getSettings(campusId = 'MAIN', force = false) {
       data: { id: campusId, ...defaultSettingsFor(campusId) }
     });
   }
+  settings = withDefaults(settings);
   cache.set(campusId, settings);
   return settings;
 }

@@ -38,11 +38,13 @@ export default function ReportDetail() {
   const [grades, setGrades] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [weights, setWeights] = useState({ coursework: 40, exam: 60 });
+  const [termStatus, setTermStatus] = useState({});
 
   const isManager = ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'].includes(user.role);
   const canReject = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
   const canDelete = user.role === 'SUPER_ADMIN' || user.canDelete;
-  const canEditGrades = isManager;
+  const termClosed = termStatus?.[String(report?.year)]?.[report?.term] === 'CLOSED';
+  const canEditGrades = isManager && !termClosed;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,6 +72,7 @@ export default function ReportDetail() {
           coursework: Number(settingsData.settings?.courseworkWeight) || 40,
           exam: Number(settingsData.settings?.examWeight) || 60
         });
+        setTermStatus(settingsData.settings?.termStatus || {});
         setSubjects(subjectData.subjects || []);
       })
       .catch(() => {});

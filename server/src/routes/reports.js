@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/db.js';
 import { asyncHandler, HttpError, notFound } from '../lib/http.js';
 import { writeAudit } from '../lib/audit.js';
-import { getSettings } from '../lib/settings.js';
+import { getSettings, isTermOpen } from '../lib/settings.js';
 import {
   computeTotal,
   effectiveScoreFor,
@@ -677,6 +677,12 @@ router.patch(
     const { marks } = marksSchema.parse(req.body);
     const report = await buildAndCheck(req.params.id, req.user);
     const settings = await getSettings(req.user.campusId);
+    if (!isTermOpen(settings, report.year, report.term)) {
+      throw new HttpError(
+        403,
+        `${report.term.replace('TERM', 'Term ')} ${report.year} is closed. Open it in Settings before editing marks.`
+      );
+    }
 
     const subjects = await prisma.subject.findMany({
       where: {

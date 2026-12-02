@@ -8,7 +8,8 @@ import {
   clearSettingsCache,
   getSystemSettings,
   setStudentRegistrationEnabled,
-  setLoginDisabledExceptSuperAdmin
+  setLoginDisabledExceptSuperAdmin,
+  normalizeTermStatus
 } from '../lib/settings.js';
 import { DEFAULT_GRADING_SCALES } from '../lib/grading.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
@@ -50,6 +51,12 @@ const criteriaSchema = z.object({
   passMark: z.number().int().min(0).max(100).optional(),
   lowPerformanceThreshold: z.number().int().min(0).max(100).optional(),
   lowPerformanceMinSubjects: z.number().int().min(0).max(20).optional()
+});
+
+const termStatusSchema = z.object({
+  year: z.number().int().min(2000).max(2100),
+  term: z.enum(['TERM1', 'TERM2', 'TERM3']),
+  status: z.enum(['OPEN', 'CLOSED'])
 });
 
 router.get(
@@ -212,6 +219,35 @@ router.patch(
     });
 
     res.json({ settings: updated });
+  })
+);
+
+router.patch(
+  '/term-status',
+  requireRole('SUPER_ADMIN', 'DOS'),
+  asyncHandler(async (req, res) => {
+    const data = termStatusSchema.parse(req.body);
+    const previous = await getSettings(req.user.campusId);
+    const termStatus = normalizeTermStatus(previous.termStatus);
+    const yearKey = String(data.year);
+    termStatus[yearKey] = { ...(termStatus[yearKey] || {}), [data.term]: data.status };
+
+    const updated = await prisma.setting.update({
+      where: { id: req.user.campusId },
+      data: { termStatus }
+    });
+    clearSettingsCache(req.user.campusId);
+
+    await writeAudit(req, {
+      action: 'UPDATE',
+      entity: 'Setting',
+      entityId: req.user.campusId,
+      description: `${data.status === 'CLOSED' ? 'Closed' : 'Opened'} ${data.term} for ${data.year}.`,
+      before: { termStatus: previous.termStatus },
+      after: { termStatus }
+    });
+
+    res.json({ settings: { ...updated, termStatus } });
   })
 );
 
