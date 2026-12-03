@@ -48,6 +48,8 @@ export default function Reports() {
     status: ''
   });
 
+  const canGenerate = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
+
   const isManager = MANAGERS.includes(user.role);
 
   useEffect(() => {
@@ -167,10 +169,12 @@ export default function Reports() {
         title="Report cards"
         subtitle="Generate, verify and download mid-term, term and annual reports."
       >
-        <button type="button" className="btn btn-brand" onClick={() => setGenerateOpen(true)}>
-          <i className="bi bi-file-earmark-plus me-2" />
-          Generate reports
-        </button>
+        {canGenerate ? (
+          <button type="button" className="btn btn-brand" onClick={() => setGenerateOpen(true)}>
+            <i className="bi bi-file-earmark-plus me-2" />
+            Generate reports
+          </button>
+        ) : null}
         <button type="button" className="btn btn-outline-brand" onClick={() => setBulkOpen(true)}>
           <i className="bi bi-download me-2" />
           Download all class reports
@@ -306,9 +310,11 @@ export default function Reports() {
             title="No report cards found"
             message="Adjust the filters or generate reports for a class."
             action={
-              <button type="button" className="btn btn-brand btn-sm" onClick={() => setGenerateOpen(true)}>
-                <i className="bi bi-file-earmark-plus me-1" /> Generate reports
-              </button>
+              canGenerate ? (
+                <button type="button" className="btn btn-brand btn-sm" onClick={() => setGenerateOpen(true)}>
+                  <i className="bi bi-file-earmark-plus me-1" /> Generate reports
+                </button>
+              ) : null
             }
           />
         )}
@@ -319,6 +325,7 @@ export default function Reports() {
         ) : null}
       </div>
 
+      {canGenerate ? (
       <Modal
         show={generateOpen}
         onClose={() => setGenerateOpen(false)}
@@ -411,6 +418,7 @@ export default function Reports() {
           )}
         </form>
       </Modal>
+      ) : null}
 
       <Modal
         show={bulkOpen}

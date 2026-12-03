@@ -289,6 +289,9 @@ router.get(
 router.post(
   '/generate',
   asyncHandler(async (req, res) => {
+    if (!['SUPER_ADMIN', 'HEAD_TEACHER'].includes(req.user.role)) {
+      throw new HttpError(403, 'Only the Head Teacher or Super Admin can generate report cards.');
+    }
     const data = generateSchema.parse(req.body);
     await assertClassAccess(req.user, data.classId);
 

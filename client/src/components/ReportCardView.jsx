@@ -35,68 +35,56 @@ export default function ReportCardView({ report }) {
     : classPosition(summary.position, summary.outOf);
   const average = isAnnual ? percent(annual.overallAverage) : percent(summary.average);
 
+  const district = school.district || '';
+  const schoolCode = school.schoolCode || '';
+  const yearLabel = `${report.year}/${Number(report.year) + 1}`;
+
   return (
     <div className="report-sheet" id="report-sheet">
-      <header className="report-header">
+      <header className="report-header" style={{ alignItems: 'flex-start', gap: 12 }}>
         <img src={logo} alt="School logo" className="report-logo" />
-        <div className="report-school">
-          <h1>{schoolName}</h1>
-          <div className="motto">{school.motto || school.schoolMotto || '—'}</div>
-          {contact ? <div className="contact">{contact}</div> : null}
+        <div className="report-school" style={{ textAlign: 'left' }}>
+          <div style={{ fontWeight: 700, fontSize: 12 }}>REPUBLIC OF RWANDA</div>
+          <div style={{ fontSize: 11 }}>MINISTRY OF EDUCATION</div>
+          <div style={{ fontSize: 11 }}>DISTRICT: {district || '—'}</div>
+          <div style={{ fontSize: 11 }}>School: {schoolName}</div>
+          <div style={{ fontSize: 11 }}>School Code: {schoolCode || '—'}</div>
+          <div style={{ fontSize: 11 }}>E-mail: {school.email || '—'}</div>
+          <div style={{ fontSize: 11 }}>Phone: {school.phone || '—'}</div>
         </div>
       </header>
 
-      <div className="report-title-band">
-        <span>{title}</span>
-        <span>Academic year {report.year}</span>
+      <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 10px' }}>
+        <div style={{ border: '1.5px solid #111', padding: '4px 18px', fontWeight: 700, fontSize: 13 }}>
+          STUDENT REPORT CARD: PRIMARY
+        </div>
       </div>
 
-      <section className="report-info">
+      <section className="report-info" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <div className="report-info-row">
-          <span className="label">Student name</span>
+          <span className="label">Names</span>
           <span className="value">{student.name || '—'}</span>
         </div>
         <div className="report-info-row">
-          <span className="label">Student ID</span>
+          <span className="label">Academic Year</span>
+          <span className="value">{yearLabel}</span>
+        </div>
+        <div className="report-info-row">
+          <span className="label">Student Unique Identifier</span>
           <span className="value">{student.code || '—'}</span>
         </div>
         <div className="report-info-row">
-          <span className="label">Class</span>
-          <span className="value">
-            {report.className || '—'}
-            {report.level ? ` (${levelLabel(report.level)})` : ''}
-          </span>
+          <span className="label">Level</span>
+          <span className="value">PRIMARY</span>
         </div>
         <div className="report-info-row">
-          <span className="label">Gender</span>
-          <span className="value">
-            {student.gender === 'FEMALE' ? 'Female' : student.gender === 'MALE' ? 'Male' : dash(student.gender)}
-          </span>
+          <span className="label">Class</span>
+          <span className="value">{report.className || '—'}</span>
         </div>
-        <div className="report-info-row highlight">
-          <span className="label">Position</span>
-          <span className="value">{position}</span>
+        <div className="report-info-row">
+          <span className="label">Combination</span>
+          <span className="value">PRIMARY</span>
         </div>
-        <div className="report-info-row highlight">
-          <span className="label">Average</span>
-          <span className="value">{average}</span>
-        </div>
-        {!isAnnual ? (
-          <>
-            <div className="report-info-row highlight">
-              <span className="label">Total marks</span>
-              <span className="value">
-                {summary.totalMarks === null || summary.totalMarks === undefined
-                  ? '—'
-                  : `${summary.totalMarks} / ${summary.expectedTotalMarks ?? '-'}`}
-              </span>
-            </div>
-            <div className="report-info-row highlight">
-              <span className="label">Pass %</span>
-              <span className="value">{summary.passPercentage === null || summary.passPercentage === undefined ? '—' : `${summary.passPercentage}%`}</span>
-            </div>
-          </>
-        ) : null}
       </section>
 
       {isAnnual ? (
@@ -141,13 +129,14 @@ export default function ReportCardView({ report }) {
           <thead>
             <tr>
               <th style={{ width: '5%' }}>No</th>
-              <th className="left" style={{ width: isMidterm ? '33%' : '26%' }}>Subject</th>
-              <th style={{ width: '10%' }}>Expected</th>
-              <th style={{ width: isMidterm ? '14%' : '10%' }}>Mid-term</th>
-              {isMidterm ? null : <th style={{ width: '10%' }}>End-term</th>}
-              {isMidterm ? null : <th style={{ width: '10%' }}>Total</th>}
-              <th style={{ width: isMidterm ? '14%' : '10%' }}>Grade</th>
-              <th style={{ width: isMidterm ? '10%' : '9%' }}>Result</th>
+              <th className="left" style={{ width: isMidterm ? '33%' : '24%' }}>SUBJECT</th>
+              <th style={{ width: '8%' }}>MAX</th>
+              <th style={{ width: isMidterm ? '14%' : '10%' }}>EU</th>
+              {isMidterm ? null : <th style={{ width: '10%' }}>ET</th>}
+              {isMidterm ? null : <th style={{ width: '10%' }}>TOT</th>}
+              {isMidterm ? null : <th style={{ width: '9%' }}>%</th>}
+              <th style={{ width: isMidterm ? '14%' : '9%' }}>GR</th>
+              <th style={{ width: isMidterm ? '10%' : '10%' }}>Result</th>
             </tr>
           </thead>
           <tbody>
@@ -160,16 +149,18 @@ export default function ReportCardView({ report }) {
                     : passed
                       ? 'PASS'
                       : 'FAIL';
+                const pct = mark.total === null || mark.total === undefined ? '—' : `${mark.total}%`;
                 return (
                   <tr key={mark.subjectId || mark.subject || index}>
                     <td>{index + 1}</td>
                     <td className="left subject-name">{mark.subject || '—'}</td>
                     <td>{dash(mark.expectedMark ?? 100)}</td>
-                    <td style={{ background: mark.midtermScore != null ? '#eef6ff' : undefined }}>{dash(mark.midtermScore)}</td>
-                    {isMidterm ? null : <td style={{ background: mark.examScore != null ? '#eef6ff' : undefined }}>{dash(mark.examScore)}</td>}
-                    {isMidterm ? null : <td className="fw-bold" style={{ background: mark.total != null ? '#eef6ff' : undefined }}>{dash(mark.total)}</td>}
+                    <td>{dash(isMidterm ? (mark.midtermScore ?? mark.caScore) : mark.caScore)}</td>
+                    {isMidterm ? null : <td>{dash(mark.examScore)}</td>}
+                    {isMidterm ? null : <td className="fw-bold">{dash(mark.total)}</td>}
+                    {isMidterm ? null : <td>{pct}</td>}
                     <td className="fw-bold">{dash(mark.grade)}</td>
-                    <td style={{ background: passed === true ? '#e9f7ef' : passed === false ? '#fff3cd' : mark.reason ? '#fff3cd' : undefined, color: passed === true ? '#1f7a4d' : passed === false ? '#a35c00' : mark.reason ? '#a35c00' : undefined, fontWeight: 700 }} title={mark.reason ? reasonLabel(mark.reason) : undefined}>{result}</td>
+                    <td style={{ fontWeight: 700 }} title={mark.reason ? reasonLabel(mark.reason) : undefined}>{result}</td>
                   </tr>
                 );
               })
@@ -182,9 +173,12 @@ export default function ReportCardView({ report }) {
             )}
             {marks.length ? (
               <tr className="report-overall-row">
-                <td className="left subject-name" colSpan="2">Total / Expected</td>
+                <td className="left subject-name" colSpan="2">TOTAL</td>
                 <td className="fw-bold">{dash(summary.expectedTotalMarks)}</td>
-                <td colSpan={isMidterm ? 1 : 3} className="fw-bold">{dash(summary.totalMarks)}</td>
+                <td className="fw-bold">-</td>
+                {isMidterm ? null : <td className="fw-bold">-</td>}
+                {isMidterm ? null : <td className="fw-bold">{dash(summary.totalMarks)}</td>}
+                {isMidterm ? null : <td className="fw-bold">{summary.average === null || summary.average === undefined ? '—' : `${summary.average}%`}</td>}
                 <td className="fw-bold">{dash(summary.grade)}</td>
                 <td className="fw-bold">{summary.passPercentage === null || summary.passPercentage === undefined ? '—' : `${summary.passPercentage}%`}</td>
               </tr>
@@ -208,9 +202,9 @@ export default function ReportCardView({ report }) {
         </div>
       </div>
 
-      <div className="report-foot">
-        <span>LPAREPORTS · Rwanda · {student.code || '—'}</span>
-        <span>{report.year}</span>
+      <div className="report-foot" style={{ flexDirection: 'column', gap: 2, alignItems: 'center' }}>
+        <span>EU: End of Unit Assessment (Coursework) | ET: End of Term Assessment (Exam) | TOT: Total | GR: Letter grade | MAX: Maximum</span>
+        <span>Generated {new Date().toISOString().slice(0, 16).replace('T', ' ')}</span>
       </div>
     </div>
   );

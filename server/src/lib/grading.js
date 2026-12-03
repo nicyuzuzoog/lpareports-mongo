@@ -79,6 +79,8 @@ export function defaultSettingsFor(campusId = 'MAIN') {
     schoolName: campus.name,
     schoolMotto: contact.schoolMotto,
     schoolAddress: campus.location,
+    district: '',
+    schoolCode: '',
     schoolPhone: contact.schoolPhone,
     schoolEmail: contact.schoolEmail,
     headTeacherName: contact.headTeacherName,

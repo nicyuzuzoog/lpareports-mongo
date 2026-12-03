@@ -92,6 +92,8 @@ export default function Settings() {
         schoolName: form.schoolName,
         schoolMotto: form.schoolMotto,
         schoolAddress: form.schoolAddress,
+        district: form.district || '',
+        schoolCode: form.schoolCode || '',
         schoolPhone: form.schoolPhone,
         schoolEmail: form.schoolEmail,
         headTeacherName: form.headTeacherName,
@@ -341,6 +343,24 @@ export default function Settings() {
                   className="form-control"
                   value={form.schoolMotto}
                   onChange={(event) => set('schoolMotto', event.target.value)}
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label">District</label>
+                <input
+                  className="form-control"
+                  value={form.district || ''}
+                  onChange={(event) => set('district', event.target.value)}
+                  placeholder="e.g. Gasabo"
+                />
+              </div>
+              <div className="col-md-6">
+                <label className="form-label">School code</label>
+                <input
+                  className="form-control"
+                  value={form.schoolCode || ''}
+                  onChange={(event) => set('schoolCode', event.target.value)}
+                  placeholder="e.g. 110101"
                 />
               </div>
               <div className="col-md-12">

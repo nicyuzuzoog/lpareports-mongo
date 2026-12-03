@@ -370,6 +370,8 @@ export async function buildReportPayload(reportId, settings) {
       campusLocation: campus.location,
       motto: settings.schoolMotto,
       address: settings.schoolAddress || campus.location,
+      district: settings.district || '',
+      schoolCode: settings.schoolCode || '',
       phone: settings.schoolPhone,
       email: settings.schoolEmail,
       headTeacherName: settings.headTeacherName,

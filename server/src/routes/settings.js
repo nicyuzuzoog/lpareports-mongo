@@ -35,6 +35,8 @@ const updateSchema = z.object({
   schoolName: z.string().trim().min(2).max(120).optional(),
   schoolMotto: z.string().trim().max(160).optional(),
   schoolAddress: z.string().trim().max(200).optional(),
+  district: z.string().trim().max(120).optional(),
+  schoolCode: z.string().trim().max(60).optional(),
   schoolPhone: z.string().trim().max(40).optional(),
   schoolEmail: z.string().trim().max(120).optional(),
   headTeacherName: z.string().trim().max(120).optional(),

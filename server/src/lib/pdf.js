@@ -7,14 +7,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_PATH = path.resolve(__dirname, '../assets/logo.jpeg');
 
 const COLORS = {
-  navy: '#123a63',
-  green: '#1f7a4d',
-  ink: '#1b2430',
-  muted: '#5c6b7a',
-  line: '#dfe5ec',
-  light: '#f4f6f8',
+  navy: '#1b2430',
+  green: '#1b2430',
+  ink: '#111111',
+  muted: '#4a4a4a',
+  line: '#111111',
+  light: '#e5e5e5',
   white: '#ffffff',
-  amber: '#a35c00',
+  amber: '#4a4a4a',
   rwandaYellow: '#f7d117',
   rwandaGreen: '#006600',
   rwandaRed: '#c8102e'
@@ -53,104 +53,81 @@ function drawSchoolHeader(doc, payload, settings) {
   const school = payload.school || {};
   const schoolName = school.campusName || school.name || settings?.schoolName || 'LIGHT PEACE ACADEMY';
   const address = school.address || school.campusLocation || '';
-  const motto = school.motto || settings?.schoolMotto || '';
-  let textX = PAGE.margin;
-  let textWidth = PAGE.contentWidth;
+  const district = settings?.district || school.district || '';
+  const schoolCode = settings?.schoolCode || '';
+  const phone = school.phone || settings?.schoolPhone || '-';
+  const email = school.email || settings?.schoolEmail || '-';
+  let logoDrawn = false;
 
   if (fs.existsSync(LOGO_PATH)) {
     try {
-      doc.image(LOGO_PATH, PAGE.margin, 30, { fit: [46, 46] });
-      textX = PAGE.margin + 56;
-      textWidth = PAGE.contentWidth - 56;
+      doc.image(LOGO_PATH, PAGE.margin, 28, { fit: [44, 44] });
+      logoDrawn = true;
     } catch (error) {
       // Corrupt logo: fall back to a text-only header.
     }
   }
 
-  doc.fillColor(COLORS.navy).font('Helvetica-Bold')
-    .fontSize(schoolName.length > 24 ? 14 : 17)
-    .text(String(schoolName).toUpperCase(), textX, 31, {
-      width: textWidth,
-      align: 'center',
-      lineBreak: false
-    });
-  doc.font('Helvetica-Oblique').fontSize(8).fillColor(COLORS.green)
-    .text(motto, textX, 52, { width: textWidth, align: 'center', lineBreak: false });
-  doc.font('Helvetica').fontSize(8).fillColor(COLORS.muted)
-    .text(`${address}  |  Tel: ${school.phone || '-'}  |  ${school.email || '-'}`, textX, 64, {
-      width: textWidth,
-      align: 'center',
-      lineBreak: false
-    });
-  doc.font('Helvetica-Bold').fontSize(7.8).fillColor(COLORS.muted)
-    .text('OFFICE OF THE HEAD TEACHER', textX, 76, {
-      width: textWidth,
-      align: 'center',
-      lineBreak: false
-    });
+  const leftX = logoDrawn ? PAGE.margin + 54 : PAGE.margin;
+  const leftWidth = PAGE.contentWidth - (logoDrawn ? 54 : 0);
 
-  // Thin Rwandan-colour accent line.
-  doc.moveTo(PAGE.margin, 91).lineTo(PAGE.margin + PAGE.contentWidth, 91)
-    .lineWidth(1.2).stroke(COLORS.rwandaYellow);
-  doc.moveTo(PAGE.margin, 93).lineTo(PAGE.margin + PAGE.contentWidth, 93)
-    .lineWidth(1.2).stroke(COLORS.rwandaGreen);
-  doc.moveTo(PAGE.margin, 95).lineTo(PAGE.margin + PAGE.contentWidth, 95)
-    .lineWidth(1.2).stroke(COLORS.rwandaRed);
-  return 104;
+  doc.fillColor(COLORS.ink).font('Helvetica-Bold').fontSize(8)
+    .text('REPUBLIC OF RWANDA', leftX, 30, { width: leftWidth, align: 'left' });
+  doc.font('Helvetica').fontSize(7.5)
+    .text('MINISTRY OF EDUCATION', leftX, 40, { width: leftWidth, align: 'left' });
+  doc.text(`DISTRICT: ${district || '-'}`, leftX, 50, { width: leftWidth, align: 'left' });
+  doc.text(`School: ${schoolName}`, leftX, 60, { width: leftWidth, align: 'left' });
+  doc.text(`School Code: ${schoolCode || '-'}`, leftX, 70, { width: leftWidth, align: 'left' });
+  doc.text(`E-mail: ${email}`, leftX, 80, { width: leftWidth, align: 'left' });
+  doc.text(`Phone: ${phone}`, leftX, 90, { width: leftWidth, align: 'left' });
+
+  // Center title box
+  const boxY = 104;
+  const boxH = 20;
+  const boxW = 260;
+  const boxX = PAGE.margin + (PAGE.contentWidth - boxW) / 2;
+  doc.rect(boxX, boxY, boxW, boxH).lineWidth(1.2).stroke(COLORS.ink);
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(COLORS.ink)
+    .text('STUDENT REPORT CARD: PRIMARY', boxX, boxY + 5, { width: boxW, align: 'center', lineBreak: false });
+
+  return boxY + boxH + 8;
 }
 
 function studentPanel(doc, payload, y) {
-  const summary = payload.summary || {};
-  const position = summary.position;
-  const passPct = summary.passPercentage;
+  const yearStart = payload.year || new Date().getFullYear();
+  const yearLabel = `${yearStart}/${Number(yearStart) + 1}`;
+  const level = payload.level || '';
+  const levelText = ['NURSERY', 'LOWER_PRIMARY', 'UPPER_PRIMARY'].includes(level) ? 'PRIMARY' : (level || 'PRIMARY');
   const rows = [
-    ['STUDENT NAME', payload.student?.fullName || payload.student?.name || '-', 'STUDENT ID', payload.student?.code || '-'],
+    ['Names:', payload.student?.fullName || payload.student?.name || '-', 'Academic Year:', yearLabel],
     [
-      'CLASS',
-      payload.className || payload.student?.className || '-',
-      'GENDER',
-      payload.student?.gender === 'FEMALE' ? 'Female' : payload.student?.gender === 'MALE' ? 'Male' : '-'
+      'Student Unique Identifier:',
+      payload.student?.code || '-',
+      'Level:',
+      levelText
     ],
-    [
-      'POSITION',
-      position ? `${position} / ${summary.outOf ?? '-'}` : '- / -',
-      'AVERAGE',
-      summary.average === null || summary.average === undefined ? '-' : `${summary.average}%`
-    ],
-    [
-      'TOTAL MARKS',
-      summary.totalMarks === null || summary.totalMarks === undefined
-        ? '-'
-        : `${summary.totalMarks} / ${summary.expectedTotalMarks ?? '-'}`,
-      'PASS %',
-      passPct === null || passPct === undefined ? '-' : `${passPct}%`
-    ]
+    ['Class:', payload.className || payload.student?.className || '-', 'Combination:', 'PRIMARY']
   ];
 
-  const height = 80;
-  doc.rect(PAGE.margin, y, PAGE.contentWidth, height).fill(COLORS.light);
-  doc.rect(PAGE.margin, y, 3, height).fill(COLORS.green);
+  const height = 60;
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, height).lineWidth(0.8).stroke(COLORS.ink);
   const colWidth = PAGE.contentWidth / 2;
 
   rows.forEach((row, index) => {
-    const rowY = y + 7 + index * 18;
-    doc.font('Helvetica-Bold').fontSize(7.4).fillColor(COLORS.muted)
-      .text(row[0], PAGE.margin + 12, rowY, { width: 76, lineBreak: false });
-    doc.font('Helvetica-Bold').fontSize(9.4).fillColor(COLORS.ink)
-      .text(String(row[1] || '-'), PAGE.margin + 90, rowY - 1.2, {
-        width: colWidth - 100,
+    const rowY = y + 6 + index * 17;
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor(COLORS.ink)
+      .text(row[0], PAGE.margin + 6, rowY, { width: 120, lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor(COLORS.ink)
+      .text(String(row[1] || '-'), PAGE.margin + 90, rowY, {
+        width: colWidth - 96,
         lineBreak: false,
         ellipsis: true
       });
-    doc.font('Helvetica-Bold').fontSize(7.4).fillColor(COLORS.muted)
-      .text(row[2], PAGE.margin + colWidth + 8, rowY, { width: 76, lineBreak: false });
-    const isPassPct = row[2] === 'PASS %';
-    const passColor = isPassPct && passPct !== null && passPct !== undefined
-      ? (Number(passPct) >= 50 ? COLORS.green : COLORS.amber)
-      : COLORS.ink;
-    doc.font('Helvetica-Bold').fontSize(9.4).fillColor(passColor)
-      .text(String(row[3] || '-'), PAGE.margin + colWidth + 86, rowY - 1.2, {
-        width: colWidth - 96,
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor(COLORS.ink)
+      .text(row[2], PAGE.margin + colWidth + 6, rowY, { width: 90, lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor(COLORS.ink)
+      .text(String(row[3] || '-'), PAGE.margin + colWidth + 96, rowY, {
+        width: colWidth - 102,
         lineBreak: false,
         ellipsis: true
       });
@@ -203,21 +180,22 @@ function subjectTable(doc, payload, startY) {
   const columns = isMidterm
     ? [
         { label: 'No', width: 26, align: 'center' },
-        { label: 'Subject', width: 229, align: 'left' },
-        { label: 'Expected', width: 56, align: 'center' },
-        { label: 'Mid-term', width: 70, align: 'center' },
-        { label: 'Grade', width: 60, align: 'center' },
+        { label: 'SUBJECT', width: 229, align: 'left' },
+        { label: 'MAX', width: 56, align: 'center' },
+        { label: 'EU', width: 70, align: 'center' },
+        { label: 'GR', width: 60, align: 'center' },
         { label: 'Result', width: 74.28, align: 'center' }
       ]
     : [
         { label: 'No', width: 24, align: 'center' },
-        { label: 'Subject', width: 155, align: 'left' },
-        { label: 'Expected', width: 48, align: 'center' },
-        { label: 'Mid-term', width: 54, align: 'center' },
-        { label: 'End-term', width: 54, align: 'center' },
-        { label: 'Total', width: 54, align: 'center' },
-        { label: 'Grade', width: 52, align: 'center' },
-        { label: 'Result', width: 74.28, align: 'center' }
+        { label: 'SUBJECT', width: 145, align: 'left' },
+        { label: 'MAX', width: 44, align: 'center' },
+        { label: 'EU', width: 50, align: 'center' },
+        { label: 'ET', width: 50, align: 'center' },
+        { label: 'TOT', width: 50, align: 'center' },
+        { label: '%', width: 44, align: 'center' },
+        { label: 'GR', width: 44, align: 'center' },
+        { label: 'Result', width: 64.28, align: 'center' }
       ];
 
   const header = drawColumns(doc, columns, startY);
@@ -249,15 +227,17 @@ function subjectTable(doc, payload, startY) {
         ? COLORS.green
         : COLORS.amber;
 
+    const pct = mark.total === null || mark.total === undefined ? '-' : `${mark.total}%`;
     const values = isMidterm
-      ? [index + 1, mark.subject, mark.expectedMark ?? 100, mark.midtermScore ?? '-', mark.grade || '-', resultText]
+      ? [index + 1, mark.subject, mark.expectedMark ?? 100, mark.midtermScore ?? mark.caScore ?? '-', mark.grade || '-', resultText]
       : [
           index + 1,
           mark.subject,
           mark.expectedMark ?? 100,
-          mark.midtermScore ?? '-',
+          mark.caScore ?? '-',
           mark.examScore ?? '-',
           mark.total ?? '-',
+          pct,
           mark.grade || '-',
           resultText
         ];
@@ -265,19 +245,20 @@ function subjectTable(doc, payload, startY) {
     values.forEach((value, columnIndex) => {
       const column = columns[columnIndex];
       const isMarks = isMidterm ? columnIndex === 3 : [3, 4, 5].includes(columnIndex);
-      const isGrade = isMidterm ? columnIndex === 4 : columnIndex === 6;
+      const isPct = !isMidterm && columnIndex === 6;
+      const isGrade = isMidterm ? columnIndex === 4 : columnIndex === 7;
       const isResult = columnIndex === values.length - 1;
 
       if (isResult) {
         drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, resultBg, resultColor);
         return;
       }
-      if (isMarks && value !== '-') {
-        drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#eef6ff', COLORS.navy);
+      if ((isMarks || isPct) && value !== '-') {
+        drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#f7f7f7', COLORS.ink);
         return;
       }
       if (isGrade) {
-        drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#f7f9fc', gradeColor(mark.grade));
+        drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#efefef', COLORS.ink);
         return;
       }
 
@@ -290,17 +271,19 @@ function subjectTable(doc, payload, startY) {
   });
 
   const summary = payload.summary || {};
+  const avg = summary.average === null || summary.average === undefined ? '-' : `${summary.average}%`;
+  const passPct = summary.passPercentage == null ? '-' : `${summary.passPercentage}%`;
   const totalsRow = isMidterm
-    ? ['TOTAL', '', summary.expectedTotalMarks ?? '-', summary.totalMarks ?? '-', summary.grade ?? '-', summary.passPercentage == null ? '-' : `${summary.passPercentage}%`]
-    : ['TOTAL', '', summary.expectedTotalMarks ?? '-', '', '', summary.totalMarks ?? '-', summary.grade ?? '-', summary.passPercentage == null ? '-' : `${summary.passPercentage}%`];
-  doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill('#eaf2fb');
-  doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.45).stroke(COLORS.navy);
+    ? ['TOTAL', '', summary.expectedTotalMarks ?? '-', summary.totalMarks ?? '-', summary.grade ?? '-', passPct]
+    : ['TOTAL', '', summary.expectedTotalMarks ?? '-', '-', '-', summary.totalMarks ?? '-', avg, summary.grade ?? '-', passPct];
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill('#d9d9d9');
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.5).stroke(COLORS.ink);
   totalsRow.forEach((value, columnIndex) => {
     const column = columns[columnIndex];
     if (columnIndex === 1) return;
     cell(doc, value, header.xs[columnIndex], y, column.width, column.align, {
       font: 'Helvetica-Bold',
-      color: columnIndex === totalsRow.length - 1 ? (Number(summary.passPercentage) >= 50 ? COLORS.green : COLORS.amber) : COLORS.navy
+      color: COLORS.ink
     });
   });
 
@@ -398,13 +381,20 @@ function signatures(doc, payload, settings) {
 }
 
 function footer(doc, payload) {
-  // Keep the whole footer ABOVE PDFKit's bottom margin (841.89 - 40 = 801.89);
-  // drawing below it makes PDFKit silently start a second page.
   const y = PAGE.height - 58;
   doc.moveTo(PAGE.margin, y).lineTo(PAGE.margin + PAGE.contentWidth, y)
     .lineWidth(0.4).stroke(COLORS.line);
-  doc.font('Helvetica').fontSize(7.4).fillColor(COLORS.muted)
-    .text(`LPAREPORTS  |  ${payload.typeLabel || 'Term'}`, PAGE.margin, y + 6, {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const ts = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted)
+    .text(`Generated: ${ts}`, PAGE.margin, y + 5, {
+      width: PAGE.contentWidth,
+      align: 'center',
+      lineBreak: false
+    });
+  doc.font('Helvetica').fontSize(6.5).fillColor(COLORS.muted)
+    .text('EU: End of Unit Assessment (Coursework)  |  ET: End of Term Assessment (Exam)  |  TOT: Total  |  GR: Letter grade  |  MAX: Maximum', PAGE.margin, y + 14, {
       width: PAGE.contentWidth,
       align: 'center',
       lineBreak: false
@@ -412,9 +402,8 @@ function footer(doc, payload) {
 }
 
 function drawReportPage(doc, payload, settings) {
-  const y = drawSchoolHeader(doc, payload, settings);
-  band(doc, y, `${(payload.typeLabel || 'Term').toUpperCase()} REPORT CARD  —  ${payload.year}`);
-  const infoBottom = studentPanel(doc, payload, 132);
+  const afterHeader = drawSchoolHeader(doc, payload, settings);
+  const infoBottom = studentPanel(doc, payload, afterHeader);
   const tableY = infoBottom + 8;
   if (payload.type === 'ANNUAL') annualTable(doc, payload, tableY);
   else subjectTable(doc, payload, tableY);

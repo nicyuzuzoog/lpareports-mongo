@@ -188,6 +188,8 @@ const SettingSchema = new Schema(
     schoolName: { type: String, default: 'LPAREPORTS' },
     schoolMotto: { type: String, default: 'excellent working for success' },
     schoolAddress: { type: String, default: 'P.O. Box 100, Kigali, Rwanda' },
+    district: { type: String, default: '' },
+    schoolCode: { type: String, default: '' },
     schoolPhone: { type: String, default: '+250 700 000 000' },
     schoolEmail: { type: String, default: 'info@peacelight.com' },
     headTeacherName: { type: String, default: 'Head Teacher' },
