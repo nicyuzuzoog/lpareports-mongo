@@ -140,22 +140,14 @@ export function teacherSubjectIdsForClass(user, classId) {
 
 /**
  * Class ids the user may work with, always restricted to their campus.
- * - Super Admin / Head Teacher: every class on the campus
- * - DOS: primary classes only
+ * - Super Admin / Head Teacher / DOS: every class on the campus
  * - Teacher: assigned classes (plus the class they teach as class teacher)
  */
 export async function allowedClassIds(user) {
   const campusId = user.campusId;
-  if (['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role)) {
+  if (['SUPER_ADMIN', 'HEAD_TEACHER', 'DOS'].includes(user.role)) {
     const classes = await prisma.schoolClass.findMany({
       where: { campusId },
-      select: { id: true }
-    });
-    return classes.map((c) => c.id);
-  }
-  if (user.role === 'DOS') {
-    const classes = await prisma.schoolClass.findMany({
-      where: { campusId, level: { in: ['LOWER_PRIMARY', 'UPPER_PRIMARY'] } },
       select: { id: true }
     });
     return classes.map((c) => c.id);
