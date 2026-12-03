@@ -119,13 +119,16 @@ export default function Assessments() {
   const scale = settings?.gradingScales?.[level] || [];
   const caWeight = settings?.courseworkWeight ?? 40;
   const examWeight = settings?.examWeight ?? 60;
+  const selectedSubject = subjects.find((subject) => subject.id === filters.subjectId);
+  const caMax = Number(selectedSubject?.caMax) > 0 ? Number(selectedSubject.caMax) : 100;
+  const examMax = Number(selectedSubject?.examMax) > 0 ? Number(selectedSubject.examMax) : 100;
 
   const preview = useMemo(() => {
     return rows.map((student) => {
       const entry = entries[student.id] || {};
       const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
       const reason = formatReason(entry);
-      const total = computePreviewTotal(entry.caScore, entry.examScore, caWeight, examWeight);
+      const total = computePreviewTotal(entry.caScore, entry.examScore, caWeight, examWeight, caMax, examMax);
       return {
         studentId: student.id,
         total,
@@ -136,7 +139,7 @@ export default function Assessments() {
         locked: Boolean(student.reportStatus) && student.reportStatus !== 'DRAFT' && user.role === 'TEACHER'
       };
     });
-  }, [rows, entries, caWeight, examWeight, scale, user.role]);
+  }, [rows, entries, caWeight, examWeight, caMax, examMax, scale, user.role]);
 
   const enteredCount = preview.filter((item) => item.total !== null).length;
   const classAverage = useMemo(() => {
@@ -201,8 +204,6 @@ export default function Assessments() {
       setSaving(false);
     }
   };
-
-  const selectedSubject = subjects.find((subject) => subject.id === filters.subjectId);
 
   return (
     <>
@@ -278,7 +279,7 @@ export default function Assessments() {
             </div>
             <div className="ms-md-auto text-muted-2" style={{ fontSize: '0.74rem' }}>
               <i className="bi bi-calculator me-1" />
-              Total = {caWeight}% coursework + {examWeight}% exam
+              CA /{caMax} · Exam /{examMax} · Total {(caMax !== 100 || examMax !== 100) ? `out of ${caMax + examMax}` : `= ${caWeight}% CA + ${examWeight}% exam`}
             </div>
           </div>
         </div>
@@ -331,8 +332,8 @@ export default function Assessments() {
                 <tr>
                   <th style={{ width: 36 }}>#</th>
                   <th>Student</th>
-                  <th style={{ width: 100 }}>Coursework</th>
-                  <th style={{ width: 100 }}>Exam</th>
+                  <th style={{ width: 110 }}>CA /{caMax}</th>
+                  <th style={{ width: 110 }}>Exam /{examMax}</th>
                   <th style={{ width: 185 }}>Reason if no marks</th>
                   <th style={{ width: 80 }}>Total</th>
                   <th style={{ width: 70 }}>Grade</th>
@@ -356,26 +357,26 @@ export default function Assessments() {
                         <input
                           type="number"
                           min="0"
-                          max="100"
+                          max={caMax}
                           step="0.5"
                           className="form-control form-control-sm score-input"
                           value={entry.caScore ?? ''}
                           onChange={(event) => updateEntry(student.id, 'caScore', event.target.value)}
                           disabled={locked}
-                          placeholder="—"
+                          placeholder={`/${caMax}`}
                         />
                       </td>
                       <td>
                         <input
                           type="number"
                           min="0"
-                          max="100"
+                          max={examMax}
                           step="0.5"
                           className="form-control form-control-sm score-input"
                           value={entry.examScore ?? ''}
                           onChange={(event) => updateEntry(student.id, 'examScore', event.target.value)}
                           disabled={locked}
-                          placeholder="—"
+                          placeholder={`/${examMax}`}
                         />
                       </td>
                       <td>

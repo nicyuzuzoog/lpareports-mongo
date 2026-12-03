@@ -97,6 +97,9 @@ const SubjectSchema = makeSchema(
     name: { type: String, required: true },
     code: { type: String, required: true },
     levels: { type: [String], enum: LEVELS, default: [] },
+    // Maximum raw marks for coursework and exam. Teachers enter scores out of these.
+    caMax: { type: Number, default: 100, min: 1 },
+    examMax: { type: Number, default: 100, min: 1 },
     position: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true }
   },

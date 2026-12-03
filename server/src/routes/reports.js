@@ -698,14 +698,24 @@ router.patch(
       return Number.isNaN(parsed) ? null : parsed;
     };
 
-    const invalid = marks.find((entry) =>
-      [entry.caScore, entry.midtermScore, entry.examScore].some((value) => {
-        const score = nullableNumber(value);
-        return score !== null && (score < 0 || score > 100);
-      })
-    );
+    const invalid = marks.find((entry) => {
+      const subject = subjectMap.get(entry.subjectId);
+      const caMax = Number(subject?.caMax) > 0 ? Number(subject.caMax) : 100;
+      const examMax = Number(subject?.examMax) > 0 ? Number(subject.examMax) : 100;
+      const ca = nullableNumber(entry.caScore);
+      const midterm = nullableNumber(entry.midtermScore);
+      const exam = nullableNumber(entry.examScore);
+      return (
+        (ca !== null && (ca < 0 || ca > caMax)) ||
+        (midterm !== null && (midterm < 0 || midterm > 100)) ||
+        (exam !== null && (exam < 0 || exam > examMax))
+      );
+    });
     if (invalid) {
-      throw new HttpError(400, 'Coursework, mid-term and exam scores must be between 0 and 100.');
+      throw new HttpError(
+        400,
+        'Scores must be within subject max marks (mid-term 0-100).'
+      );
     }
     const missingReason = marks.filter(
       (entry) =>
@@ -728,8 +738,10 @@ router.patch(
         const ca = nullableNumber(entry.caScore);
         const midterm = nullableNumber(entry.midtermScore);
         const exam = nullableNumber(entry.examScore);
+        const caMax = Number(subject.caMax) > 0 ? Number(subject.caMax) : 100;
+        const examMax = Number(subject.examMax) > 0 ? Number(subject.examMax) : 100;
         // Mid-term is reported separately and never affects the weighted total.
-        const total = computeTotal(ca, exam, settings);
+        const total = computeTotal(ca, exam, settings, caMax, examMax);
         const gradeInfo = gradeFor(total, report.class.level, settings);
         const hasScore = ca !== null || exam !== null;
         const payload = {

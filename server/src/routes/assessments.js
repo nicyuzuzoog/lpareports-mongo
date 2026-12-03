@@ -108,7 +108,9 @@ router.get(
       subjects: subjects.map((subject) => ({
         id: subject.id,
         name: subject.name,
-        code: subject.code
+        code: subject.code,
+        caMax: Number(subject.caMax) > 0 ? Number(subject.caMax) : 100,
+        examMax: Number(subject.examMax) > 0 ? Number(subject.examMax) : 100
       })),
       students: students.map((student) => {
         const card = cardByStudent.get(student.id);
@@ -237,14 +239,23 @@ router.post(
       return Number.isNaN(parsed) ? null : parsed;
     };
 
-    const invalidScore = data.records.find((record) =>
-      [record.caScore, record.midtermScore, record.examScore].some((value) => {
-        const score = nullableNumber(value);
-        return score !== null && (score < 0 || score > 100);
-      })
-    );
+    const caMax = Number(subject.caMax) > 0 ? Number(subject.caMax) : 100;
+    const examMax = Number(subject.examMax) > 0 ? Number(subject.examMax) : 100;
+    const invalidScore = data.records.find((record) => {
+      const ca = nullableNumber(record.caScore);
+      const midterm = nullableNumber(record.midtermScore);
+      const exam = nullableNumber(record.examScore);
+      return (
+        (ca !== null && (ca < 0 || ca > caMax)) ||
+        (midterm !== null && (midterm < 0 || midterm > 100)) ||
+        (exam !== null && (exam < 0 || exam > examMax))
+      );
+    });
     if (invalidScore) {
-      throw new HttpError(400, 'Coursework, mid-term and exam scores must be between 0 and 100.');
+      throw new HttpError(
+        400,
+        `Coursework must be between 0 and ${caMax}, exam between 0 and ${examMax}, mid-term between 0 and 100.`
+      );
     }
 
     const missingReasonStudents = data.records
@@ -297,7 +308,7 @@ router.post(
         const midtermScore = nullableNumber(record.midtermScore);
         const examScore = nullableNumber(record.examScore);
         const hasScore = caScore !== null || examScore !== null;
-        const total = computeTotal(caScore, examScore, settings);
+        const total = computeTotal(caScore, examScore, settings, caMax, examMax);
         const gradeInfo = gradeFor(total, schoolClass.level, settings);
 
         const payload = {

@@ -96,11 +96,12 @@ export function defaultSettingsFor(campusId = 'MAIN') {
 // Backwards-compatible alias for callers that still expect a single default object.
 export const DEFAULT_SETTINGS = defaultSettingsFor('MAIN');
 
-export function clampScore(value) {
+export function clampScore(value, max = 100) {
   if (value === null || value === undefined || value === '') return null;
   const score = Number(value);
   if (Number.isNaN(score)) return null;
-  return Math.min(100, Math.max(0, Math.round(score * 10) / 10));
+  const upper = Number(max) > 0 ? Number(max) : 100;
+  return Math.min(upper, Math.max(0, Math.round(score * 10) / 10));
 }
 
 export function scalesFor(settings, level) {
@@ -120,10 +121,24 @@ export function gradeFor(score, level, settings) {
     : { grade: '-', remark: 'Not assessed', points: null };
 }
 
-export function computeTotal(caScore, examScore, settings) {
-  const ca = clampScore(caScore);
-  const exam = clampScore(examScore);
+function usesCustomMaxes(caMax, examMax) {
+  return Number(caMax) !== 100 || Number(examMax) !== 100;
+}
+
+export function computeTotal(caScore, examScore, settings, caMax = 100, examMax = 100) {
+  const caLimit = Number(caMax) > 0 ? Number(caMax) : 100;
+  const examLimit = Number(examMax) > 0 ? Number(examMax) : 100;
+  const ca = clampScore(caScore, caLimit);
+  const exam = clampScore(examScore, examLimit);
   if (ca === null && exam === null) return null;
+
+  if (usesCustomMaxes(caLimit, examLimit)) {
+    const caPart = ca === null ? 0 : (ca / caLimit) * caLimit;
+    const examPart = exam === null ? 0 : (exam / examLimit) * examLimit;
+    const denom = caLimit + examLimit || 100;
+    return Math.round(((caPart + examPart) / denom) * 1000) / 10;
+  }
+
   const caWeight = Number(settings?.courseworkWeight ?? 40);
   const examWeight = Number(settings?.examWeight ?? 60);
   const weightSum = caWeight + examWeight || 100;

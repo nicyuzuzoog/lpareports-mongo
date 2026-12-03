@@ -11,6 +11,8 @@ const EMPTY_FORM = {
   name: '',
   code: '',
   levels: ['LOWER_PRIMARY'],
+  caMax: 100,
+  examMax: 100,
   position: 0,
   isActive: true
 };
@@ -52,6 +54,8 @@ export default function Subjects() {
       name: subject.name,
       code: subject.code,
       levels: subject.levels,
+      caMax: subject.caMax ?? 100,
+      examMax: subject.examMax ?? 100,
       position: subject.position ?? 0,
       isActive: subject.isActive
     });
@@ -79,6 +83,8 @@ export default function Subjects() {
         name: form.name.trim(),
         code: form.code.trim().toUpperCase(),
         levels: form.levels,
+        caMax: Number(form.caMax) || 100,
+        examMax: Number(form.examMax) || 100,
         position: Number(form.position) || 0,
         isActive: form.isActive
       };
@@ -173,6 +179,7 @@ export default function Subjects() {
                   <th style={{ width: 60 }}>Order</th>
                   <th>Subject</th>
                   <th>Code</th>
+                  <th>Max marks</th>
                   <th>Sections</th>
                   <th>Status</th>
                   <th className="text-end">Actions</th>
@@ -185,6 +192,9 @@ export default function Subjects() {
                     <td className="fw-650">{subject.name}</td>
                     <td>
                       <span className="mono">{subject.code}</span>
+                    </td>
+                    <td className="text-muted-2" style={{ fontSize: '0.78rem' }}>
+                      CA {subject.caMax ?? 100} / Ex {subject.examMax ?? 100}
                     </td>
                     <td>
                       <div className="d-flex flex-wrap gap-1">
@@ -305,6 +315,42 @@ export default function Subjects() {
                   </label>
                 </div>
               ))}
+            </div>
+          </div>
+
+          <div className="col-md-6">
+            <label className="form-label">CA max marks *</label>
+            <input
+              type="number"
+              min="1"
+              max="200"
+              className="form-control"
+              value={form.caMax}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, caMax: event.target.value }))
+              }
+              required
+            />
+          </div>
+          <div className="col-md-6">
+            <label className="form-label">Exam max marks *</label>
+            <input
+              type="number"
+              min="1"
+              max="200"
+              className="form-control"
+              value={form.examMax}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, examMax: event.target.value }))
+              }
+              required
+            />
+          </div>
+          <div className="col-12">
+            <div className="text-muted-2" style={{ fontSize: '0.72rem' }}>
+              <i className="bi bi-info-circle me-1" />
+              Teachers will enter raw marks out of these maxes (e.g. CA /30, Exam /70). Total is
+              calculated as a percentage from the marks entered.
             </div>
           </div>
 

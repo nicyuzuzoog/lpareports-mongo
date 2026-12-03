@@ -94,11 +94,20 @@ export function gradeFromScale(score, scale = []) {
   return scale.find((band) => rounded >= band.min && rounded <= band.max)?.grade || '—';
 }
 
-export function computePreviewTotal(ca, exam, courseworkWeight = 40, examWeight = 60) {
+export function computePreviewTotal(ca, exam, courseworkWeight = 40, examWeight = 60, caMax = 100, examMax = 100) {
   const caNumber = ca === '' || ca === null || ca === undefined ? null : Number(ca);
   const examNumber = exam === '' || exam === null || exam === undefined ? null : Number(exam);
   if (caNumber === null && examNumber === null) return null;
   if (Number.isNaN(caNumber) || Number.isNaN(examNumber)) return null;
+  const caLimit = Number(caMax) > 0 ? Number(caMax) : 100;
+  const examLimit = Number(examMax) > 0 ? Number(examMax) : 100;
+  const custom = caLimit !== 100 || examLimit !== 100;
+
+  if (custom) {
+    const total = (((caNumber ?? 0) + (examNumber ?? 0)) / (caLimit + examLimit || 100)) * 100;
+    return Math.round(total * 10) / 10;
+  }
+
   const sum = courseworkWeight + examWeight || 100;
   const total =
     ((caNumber ?? 0) * courseworkWeight + (examNumber ?? 0) * examWeight) / sum;

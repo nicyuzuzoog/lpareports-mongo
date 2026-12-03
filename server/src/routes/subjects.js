@@ -15,6 +15,8 @@ const createSchema = z.object({
   name: z.string().trim().min(1, 'Subject name is required.'),
   code: z.string().trim().min(1, 'Subject code is required.').max(12),
   levels: z.array(levelSchema).min(1, 'Select at least one level.'),
+  caMax: z.number().int().min(1).max(200).optional(),
+  examMax: z.number().int().min(1).max(200).optional(),
   position: z.number().int().min(0).optional(),
   isActive: z.boolean().optional()
 });
@@ -61,6 +63,8 @@ router.post(
         name: data.name,
         code: data.code.toUpperCase(),
         levels: data.levels,
+        caMax: data.caMax ?? 100,
+        examMax: data.examMax ?? 100,
         position: data.position ?? 0,
         isActive: data.isActive ?? true
       }
@@ -108,6 +112,8 @@ router.patch(
         name: data.name ?? existing.name,
         code: data.code ? data.code.toUpperCase() : existing.code,
         levels: data.levels ?? existing.levels,
+        caMax: data.caMax ?? existing.caMax ?? 100,
+        examMax: data.examMax ?? existing.examMax ?? 100,
         position: data.position ?? existing.position,
         isActive: data.isActive ?? existing.isActive
       }

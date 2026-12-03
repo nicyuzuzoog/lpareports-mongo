@@ -67,10 +67,17 @@ export function markRows(report, settings, type = 'TERM') {
       const score = effectiveScoreFor(mark, type);
       const gradeInfo = gradeFor(score, level, settings);
       const passed = score === null ? null : Number(score) >= passMark;
+      const caMax = Number(mark.subject?.caMax) > 0 ? Number(mark.subject.caMax) : 100;
+      const examMax = Number(mark.subject?.examMax) > 0 ? Number(mark.subject.examMax) : 100;
+      const expectedMark = caMax === 100 && examMax === 100 ? 100 : caMax + examMax;
       return {
         number: index + 1,
         subject: mark.subject?.name || 'Subject',
-        expectedMark: 100,
+        subjectId: mark.subjectId,
+        caMax,
+        examMax,
+        expectedMark,
+        caScore: mark.caScore ?? null,
         midtermScore: mark.midtermScore ?? null,
         examScore: mark.examScore ?? null,
         total: type === 'MIDTERM' ? score : mark.total ?? null,

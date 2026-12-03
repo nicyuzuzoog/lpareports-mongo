@@ -94,31 +94,26 @@ export default function ReportDetail() {
     }
   };
 
-  const caScoreFor = (mark) => {
-    if (mark.caScore !== null && mark.caScore !== undefined && mark.caScore !== '') return mark.caScore;
-    const total = numberOrNull(mark.total);
-    const exam = numberOrNull(mark.examScore);
-    if (total === null || exam === null || !weights.coursework) return '';
-    const value =
-      (total * (weights.coursework + weights.exam) - exam * weights.exam) / weights.coursework;
-    if (!Number.isFinite(value)) return '';
-    return Math.round(Math.min(100, Math.max(0, value)) * 10) / 10;
-  };
-
   const openGrades = () => {
     setGrades(
-      (report.marks || []).map((mark) => ({
-        subjectId:
+      (report.marks || []).map((mark) => {
+        const subjectId =
           mark.subjectId ||
           subjects.find((item) => item.name === mark.subject)?.id ||
-          '',
-        subject: mark.subject,
-        midtermScore: mark.midtermScore ?? '',
-        caScore: caScoreFor(mark),
-        examScore: mark.examScore ?? '',
-        grade: mark.grade || '—',
-        ...splitReason(mark.reason)
-      }))
+          '';
+        const subject = subjects.find((item) => item.id === subjectId);
+        return {
+          subjectId,
+          subject: mark.subject,
+          caMax: Number(subject?.caMax ?? mark.caMax) > 0 ? Number(subject?.caMax ?? mark.caMax) : 100,
+          examMax: Number(subject?.examMax ?? mark.examMax) > 0 ? Number(subject?.examMax ?? mark.examMax) : 100,
+          midtermScore: mark.midtermScore ?? '',
+          caScore: mark.caScore ?? '',
+          examScore: mark.examScore ?? '',
+          grade: mark.grade || '—',
+          ...splitReason(mark.reason)
+        };
+      })
     );
     setGradesOpen(true);
   };
@@ -196,7 +191,14 @@ export default function ReportDetail() {
   const position = isAnnual ? report.annual?.overallPosition : report.summary?.position;
   const outOf = isAnnual ? report.annual?.overallOutOf : report.summary?.outOf;
   const previewTotal = (mark) =>
-    computePreviewTotal(mark.caScore, mark.examScore, weights.coursework, weights.exam);
+    computePreviewTotal(
+      mark.caScore,
+      mark.examScore,
+      weights.coursework,
+      weights.exam,
+      mark.caMax ?? 100,
+      mark.examMax ?? 100
+    );
 
   return (
     <>
@@ -350,7 +352,7 @@ export default function ReportDetail() {
                       <input
                         type="number"
                         min="0"
-                        max="100"
+                        max={mark.caMax ?? 100}
                         className="form-control form-control-sm score-input"
                         value={mark.caScore}
                         onChange={(event) =>
@@ -364,7 +366,7 @@ export default function ReportDetail() {
                       <input
                         type="number"
                         min="0"
-                        max="100"
+                        max={mark.examMax ?? 100}
                         className="form-control form-control-sm score-input"
                         value={mark.examScore}
                         onChange={(event) =>
