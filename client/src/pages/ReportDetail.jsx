@@ -9,6 +9,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { ErrorAlert, Loading } from '../components/Feedback.jsx';
 import {
   classPosition,
+  computePreviewPercent,
   computePreviewTotal,
   levelLabel,
   percent,
@@ -102,11 +103,20 @@ export default function ReportDetail() {
           subjects.find((item) => item.name === mark.subject)?.id ||
           '';
         const subject = subjects.find((item) => item.id === subjectId);
+        const levelEntry = subject?.levelMaxes?.[report.class?.level] || {};
+        const caMax =
+          Number(mark.caMax ?? levelEntry.caMax ?? subject?.caMax) > 0
+            ? Number(mark.caMax ?? levelEntry.caMax ?? subject?.caMax)
+            : 100;
+        const examMax =
+          Number(mark.examMax ?? levelEntry.examMax ?? subject?.examMax) > 0
+            ? Number(mark.examMax ?? levelEntry.examMax ?? subject?.examMax)
+            : 100;
         return {
           subjectId,
           subject: mark.subject,
-          caMax: Number(subject?.caMax ?? mark.caMax) > 0 ? Number(subject?.caMax ?? mark.caMax) : 100,
-          examMax: Number(subject?.examMax ?? mark.examMax) > 0 ? Number(subject?.examMax ?? mark.examMax) : 100,
+          caMax,
+          examMax,
           midtermScore: mark.midtermScore ?? '',
           caScore: mark.caScore ?? '',
           examScore: mark.examScore ?? '',
@@ -190,6 +200,8 @@ export default function ReportDetail() {
   const average = isAnnual ? report.annual?.overallAverage : report.summary?.average;
   const position = isAnnual ? report.annual?.overallPosition : report.summary?.position;
   const outOf = isAnnual ? report.annual?.overallOutOf : report.summary?.outOf;
+  const totalMarks = isAnnual ? null : report.summary?.totalMarks;
+  const expectedTotalMarks = isAnnual ? null : report.summary?.expectedTotalMarks;
   const previewTotal = (mark) =>
     computePreviewTotal(
       mark.caScore,
@@ -286,7 +298,12 @@ export default function ReportDetail() {
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3 report-actions">
         <StatusBadge status={report.status} />
         <span className="term-pill"><i className="bi bi-file-earmark-text" /> {typeName} report</span>
-        <span className="term-pill"><i className="bi bi-graph-up" /> Average {percent(average)}</span>
+        <span className="term-pill">
+          <i className="bi bi-graph-up" />{' '}
+          {totalMarks !== null && totalMarks !== undefined && expectedTotalMarks
+            ? `Total ${totalMarks}/${expectedTotalMarks}`
+            : `Average ${percent(average)}`}
+        </span>
         {position ? (
           <span className="term-pill">
             <i className="bi bi-trophy" /> Position {classPosition(position, outOf)}

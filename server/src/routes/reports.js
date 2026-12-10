@@ -10,6 +10,8 @@ import {
   computeTotal,
   effectiveScoreFor,
   gradeFor,
+  scorePercent,
+  subjectMaxesForLevel,
   assessmentCompetency,
   reportTypeLabel
 } from '../lib/grading.js';
@@ -703,8 +705,7 @@ router.patch(
 
     const invalid = marks.find((entry) => {
       const subject = subjectMap.get(entry.subjectId);
-      const caMax = Number(subject?.caMax) > 0 ? Number(subject.caMax) : 100;
-      const examMax = Number(subject?.examMax) > 0 ? Number(subject.examMax) : 100;
+      const { caMax, examMax } = subjectMaxesForLevel(subject, report.class?.level);
       const ca = nullableNumber(entry.caScore);
       const midterm = nullableNumber(entry.midtermScore);
       const exam = nullableNumber(entry.examScore);
@@ -741,11 +742,11 @@ router.patch(
         const ca = nullableNumber(entry.caScore);
         const midterm = nullableNumber(entry.midtermScore);
         const exam = nullableNumber(entry.examScore);
-        const caMax = Number(subject.caMax) > 0 ? Number(subject.caMax) : 100;
-        const examMax = Number(subject.examMax) > 0 ? Number(subject.examMax) : 100;
+        const { caMax, examMax } = subjectMaxesForLevel(subject, report.class?.level);
         // Mid-term is reported separately and never affects the weighted total.
         const total = computeTotal(ca, exam, settings, caMax, examMax);
-        const gradeInfo = gradeFor(total, report.class.level, settings);
+        const percent = scorePercent(total, caMax, examMax, settings);
+        const gradeInfo = gradeFor(percent, report.class.level, settings);
         const hasScore = ca !== null || exam !== null;
         const payload = {
           campusId: req.user.campusId,
@@ -756,7 +757,7 @@ router.patch(
           grade: gradeInfo.grade,
           remark: entry.remark || gradeInfo.remark,
           reason: hasScore ? null : String(entry.reason || '').trim() || null,
-          competency: assessmentCompetency(report.class.level, total, entry.competency),
+          competency: assessmentCompetency(report.class.level, percent, entry.competency),
           teacherId: req.user.id
         };
 
@@ -879,6 +880,123 @@ router.post(
         count: payloads.length,
         status: data.status || 'ALL'
       }
+    });
+  })
+);
+
+router.post(
+  '/bulk-reject',
+  asyncHandler(async (req, res) => {
+    if (!canReject(req.user)) {
+      throw new HttpError(403, 'Only the Head Teacher or Super Admin can reject reports.');
+    }
+    const data = z
+      .object({
+        classId: z.string().min(1).optional(),
+        term: z.enum(['TERM1', 'TERM2', 'TERM3']).optional(),
+        year: z.number().int().min(2000).max(2100),
+        type: reportTypeSchema.default('TERM'),
+        status: statusSchema.optional(),
+        comment: z.string().trim().max(400).optional()
+      })
+      .refine((value) => value.type === 'ANNUAL' || Boolean(value.term), {
+        message: 'Term is required for this report type.',
+        path: ['term']
+      })
+      .parse(req.body);
+
+    const campusId = req.user.campusId;
+    const term = data.type === 'ANNUAL' ? 'ANNUAL' : data.term;
+
+    let classIds = [];
+    if (data.classId) {
+      await assertClassAccess(req.user, data.classId);
+      classIds = [data.classId];
+    } else {
+      const allowed = await allowedClassIds(req.user);
+      if (allowed && allowed.length === 0) {
+        throw new HttpError(403, 'You do not have class access for this action.');
+      }
+      if (allowed) {
+        classIds = allowed;
+      } else {
+        const classes = await prisma.schoolClass.findMany({
+          where: { campusId },
+          select: { id: true }
+        });
+        classIds = classes.map((item) => item.id);
+      }
+    }
+    if (!classIds.length) throw new HttpError(404, 'No classes found for this action.');
+
+    const cards = await prisma.reportCard.findMany({
+      where: {
+        campusId,
+        classId: { in: classIds },
+        term,
+        year: data.year,
+        ...(data.status ? { status: data.status } : {})
+      },
+      select: { id: true, studentId: true, classId: true, term: true, year: true, status: true, type: true }
+    });
+    const matching = cards.filter((card) => cardType(card) === data.type);
+    if (!matching.length) throw new HttpError(404, 'No report cards found for the selected filters.');
+
+    const groups = new Map();
+    for (const card of matching) {
+      const key = `${card.studentId}|${card.classId}|${card.term}|${card.year}`;
+      if (!groups.has(key)) groups.set(key, card);
+    }
+
+    const update = {
+      campusId,
+      status: 'DRAFT',
+      submittedById: null,
+      submittedAt: null,
+      approvedById: null,
+      approvedAt: null
+    };
+    if (data.comment) {
+      if (req.user.role === 'HEAD_TEACHER') update.headComment = data.comment;
+      else update.dosComment = data.comment;
+    }
+
+    let unlocked = 0;
+    for (const card of groups.values()) {
+      const where = relatedCardsWhere({
+        campusId,
+        studentId: card.studentId,
+        classId: card.classId,
+        term: card.term,
+        year: card.year
+      });
+      const result = await prisma.reportCard.updateMany({ where, data: update });
+      unlocked += Number(result?.count || 0);
+    }
+
+    await writeAudit(req, {
+      action: 'REJECT',
+      entity: 'ReportCard',
+      entityId: data.classId || 'BULK',
+      description: `Bulk rejected ${matching.length} selected ${data.type} report card(s) across ${classIds.length} class(es), ${term} ${data.year}; ${unlocked} related card(s) returned to draft.`,
+      after: {
+        campusId,
+        classId: data.classId || null,
+        classCount: classIds.length,
+        term,
+        year: data.year,
+        type: data.type,
+        status: data.status || 'ALL',
+        matched: matching.length,
+        unlocked,
+        comment: data.comment || null
+      }
+    });
+
+    res.json({
+      message: `${matching.length} report card(s) matched; ${unlocked} related card(s) returned to draft.`,
+      matched: matching.length,
+      unlocked
     });
   })
 );

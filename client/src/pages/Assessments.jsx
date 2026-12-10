@@ -7,7 +7,7 @@ import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading } from '../components/Feedback.jsx';
 import { TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
-import { computePreviewTotal, gradeFromScale, levelLabel } from '../utils/format.js';
+import { computePreviewPercent, computePreviewTotal, gradeFromScale, levelLabel } from '../utils/format.js';
 import {
   NO_MARK_REASONS,
   formatReason,
@@ -129,10 +129,12 @@ export default function Assessments() {
       const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
       const reason = formatReason(entry);
       const total = computePreviewTotal(entry.caScore, entry.examScore, caWeight, examWeight, caMax, examMax);
+      const percent = computePreviewPercent(total, caMax, examMax);
       return {
         studentId: student.id,
         total,
-        grade: gradeFromScale(total, scale),
+        percent,
+        grade: gradeFromScale(percent, scale),
         hasScore,
         reason,
         missingReason: !hasScore && !reason,
@@ -143,7 +145,7 @@ export default function Assessments() {
 
   const enteredCount = preview.filter((item) => item.total !== null).length;
   const classAverage = useMemo(() => {
-    const values = preview.map((item) => item.total).filter((value) => value !== null);
+    const values = preview.map((item) => item.percent).filter((value) => value !== null);
     if (!values.length) return null;
     return Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10;
   }, [preview]);
@@ -279,7 +281,7 @@ export default function Assessments() {
             </div>
             <div className="ms-md-auto text-muted-2" style={{ fontSize: '0.74rem' }}>
               <i className="bi bi-calculator me-1" />
-              CA /{caMax} · Exam /{examMax} · Total {(caMax !== 100 || examMax !== 100) ? `out of ${caMax + examMax}` : `= ${caWeight}% CA + ${examWeight}% exam`}
+              CA /{caMax} · Exam /{examMax} · Total out of {caMax + examMax}
             </div>
           </div>
         </div>
@@ -335,7 +337,7 @@ export default function Assessments() {
                   <th style={{ width: 110 }}>CA /{caMax}</th>
                   <th style={{ width: 110 }}>Exam /{examMax}</th>
                   <th style={{ width: 185 }}>Reason if no marks</th>
-                  <th style={{ width: 80 }}>Total</th>
+                  <th style={{ width: 90 }}>Total /{caMax + examMax}</th>
                   <th style={{ width: 70 }}>Grade</th>
                   {level !== 'UPPER_PRIMARY' ? <th style={{ width: 210 }}>Competency</th> : null}
                   <th style={{ width: 120 }}>Report status</th>

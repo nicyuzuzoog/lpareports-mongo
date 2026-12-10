@@ -30,8 +30,10 @@ export default function Reports() {
   const [error, setError] = useState(null);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(null);
+  const [rejecting, setRejecting] = useState(false);
 
   const [generateForm, setGenerateForm] = useState({
     classId: '',
@@ -46,6 +48,14 @@ export default function Reports() {
     term: 'TERM3',
     year: currentYear,
     status: ''
+  });
+  const [rejectForm, setRejectForm] = useState({
+    classId: '',
+    type: 'TERM',
+    term: 'TERM3',
+    year: currentYear,
+    status: 'SUBMITTED',
+    comment: ''
   });
 
   const canGenerate = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
@@ -163,6 +173,41 @@ export default function Reports() {
     }
   };
 
+  const runBulkReject = async (event) => {
+    event.preventDefault();
+    const scope = rejectForm.classId
+      ? classes.find((item) => item.id === rejectForm.classId)?.name || 'selected class'
+      : 'ALL classes';
+    const label = `${reportTypeLabel(rejectForm.type)} ${rejectForm.type === 'ANNUAL' ? '' : `${termLabel(rejectForm.term)} `}${rejectForm.year}`.trim();
+    if (
+      !window.confirm(
+        `Reject ${label} reports for ${scope}? Matching report cards will be returned to draft so marks can be re-entered.`
+      )
+    ) {
+      return;
+    }
+    setRejecting(true);
+    try {
+      const payload = {
+        ...(rejectForm.classId ? { classId: rejectForm.classId } : {}),
+        type: rejectForm.type,
+        year: Number(rejectForm.year),
+        ...(rejectForm.type !== 'ANNUAL' ? { term: rejectForm.term } : {}),
+        ...(rejectForm.status ? { status: rejectForm.status } : {}),
+        ...(rejectForm.comment.trim() ? { comment: rejectForm.comment.trim() } : {})
+      };
+      const result = await api.post('/reports/bulk-reject', payload);
+      toast(result.message);
+      setRejectOpen(false);
+      setRejectForm((prev) => ({ ...prev, comment: '' }));
+      load();
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setRejecting(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -179,6 +224,12 @@ export default function Reports() {
           <i className="bi bi-download me-2" />
           Download all class reports
         </button>
+        {canGenerate ? (
+          <button type="button" className="btn btn-outline-danger" onClick={() => setRejectOpen(true)}>
+            <i className="bi bi-arrow-counterclockwise me-2" />
+            Reject reports
+          </button>
+        ) : null}
       </PageHeader>
 
       <div className="card-soft mb-3">
@@ -504,6 +555,104 @@ export default function Reports() {
           </div>
         </form>
       </Modal>
+
+      {canGenerate ? (
+        <Modal
+          show={rejectOpen}
+          onClose={() => setRejectOpen(false)}
+          title="Reject report cards"
+          subtitle="Return matching report cards to draft so teachers can re-enter marks. This affects the selected class or all classes."
+          footer={
+            <>
+              <button type="button" className="btn btn-outline-brand" onClick={() => setRejectOpen(false)} disabled={rejecting}>
+                Cancel
+              </button>
+              <button type="submit" form="reject-form" className="btn btn-danger" disabled={rejecting}>
+                {rejecting ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-arrow-counterclockwise me-2" />}
+                Reject matching reports
+              </button>
+            </>
+          }
+        >
+          <form id="reject-form" onSubmit={runBulkReject} className="row g-3">
+            <div className="col-12">
+              <label className="form-label">Class</label>
+              <select
+                className="form-select"
+                value={rejectForm.classId}
+                onChange={(event) => setRejectForm((prev) => ({ ...prev, classId: event.target.value }))}
+              >
+                <option value="">All classes</option>
+                {classes.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-6">
+              <label className="form-label">Report type *</label>
+              <select
+                className="form-select"
+                value={rejectForm.type}
+                onChange={(event) => setRejectForm((prev) => ({ ...prev, type: event.target.value }))}
+              >
+                {REPORT_TYPES.map((type) => (
+                  <option key={type.value} value={type.value}>{type.label}</option>
+                ))}
+              </select>
+            </div>
+            {rejectForm.type !== 'ANNUAL' ? (
+              <div className="col-6">
+                <label className="form-label">Term *</label>
+                <select
+                  className="form-select"
+                  value={rejectForm.term}
+                  onChange={(event) => setRejectForm((prev) => ({ ...prev, term: event.target.value }))}
+                >
+                  {TERMS.map((term) => (
+                    <option key={term.value} value={term.value}>{term.label}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            <div className="col-6">
+              <label className="form-label">Year *</label>
+              <select
+                className="form-select"
+                value={rejectForm.year}
+                onChange={(event) => setRejectForm((prev) => ({ ...prev, year: Number(event.target.value) }))}
+              >
+                {YEAR_OPTIONS.map((year) => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12">
+              <label className="form-label">Status</label>
+              <select
+                className="form-select"
+                value={rejectForm.status}
+                onChange={(event) => setRejectForm((prev) => ({ ...prev, status: event.target.value }))}
+              >
+                <option value="">All statuses</option>
+                <option value="SUBMITTED">Awaiting approval only</option>
+                <option value="APPROVED">Approved only</option>
+                <option value="DRAFT">Draft only</option>
+              </select>
+            </div>
+            <div className="col-12">
+              <label className="form-label">Reason (optional)</label>
+              <textarea
+                className="form-control"
+                rows="2"
+                maxLength={400}
+                value={rejectForm.comment}
+                onChange={(event) => setRejectForm((prev) => ({ ...prev, comment: event.target.value }))}
+                placeholder="Why are these reports being rejected?"
+              />
+            </div>
+          </form>
+        </Modal>
+      ) : null}
     </>
   );
 }

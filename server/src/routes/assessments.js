@@ -7,7 +7,9 @@ import { writeAudit } from '../lib/audit.js';
 import {
   assessmentCompetency,
   computeTotal,
-  gradeFor
+  gradeFor,
+  scorePercent,
+  subjectMaxesForLevel
 } from '../lib/grading.js';
 import { getSettings, isTermOpen } from '../lib/settings.js';
 import {
@@ -105,13 +107,16 @@ router.get(
 
     res.json({
       class: { id: schoolClass.id, name: schoolClass.name, level: schoolClass.level },
-      subjects: subjects.map((subject) => ({
-        id: subject.id,
-        name: subject.name,
-        code: subject.code,
-        caMax: Number(subject.caMax) > 0 ? Number(subject.caMax) : 100,
-        examMax: Number(subject.examMax) > 0 ? Number(subject.examMax) : 100
-      })),
+      subjects: subjects.map((subject) => {
+        const maxes = subjectMaxesForLevel(subject, schoolClass.level);
+        return {
+          id: subject.id,
+          name: subject.name,
+          code: subject.code,
+          caMax: maxes.caMax,
+          examMax: maxes.examMax
+        };
+      }),
       students: students.map((student) => {
         const card = cardByStudent.get(student.id);
         const mark = subjectId
@@ -239,8 +244,7 @@ router.post(
       return Number.isNaN(parsed) ? null : parsed;
     };
 
-    const caMax = Number(subject.caMax) > 0 ? Number(subject.caMax) : 100;
-    const examMax = Number(subject.examMax) > 0 ? Number(subject.examMax) : 100;
+    const { caMax, examMax } = subjectMaxesForLevel(subject, schoolClass.level);
     const invalidScore = data.records.find((record) => {
       const ca = nullableNumber(record.caScore);
       const midterm = nullableNumber(record.midtermScore);
@@ -309,7 +313,8 @@ router.post(
         const examScore = nullableNumber(record.examScore);
         const hasScore = caScore !== null || examScore !== null;
         const total = computeTotal(caScore, examScore, settings, caMax, examMax);
-        const gradeInfo = gradeFor(total, schoolClass.level, settings);
+        const percent = scorePercent(total, caMax, examMax, settings);
+        const gradeInfo = gradeFor(percent, schoolClass.level, settings);
 
         const payload = {
           campusId: req.user.campusId,
@@ -320,7 +325,7 @@ router.post(
           grade: gradeInfo.grade,
           remark: record.remark || gradeInfo.remark,
           reason: hasScore ? null : String(record.reason || '').trim() || null,
-          competency: assessmentCompetency(schoolClass.level, total, record.competency),
+          competency: assessmentCompetency(schoolClass.level, percent, record.competency),
           teacherId: req.user.id
         };
 

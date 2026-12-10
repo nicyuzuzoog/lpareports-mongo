@@ -127,6 +127,17 @@ function usesCustomMaxes(caMax, examMax) {
   return Number(caMax) !== 100 || Number(examMax) !== 100;
 }
 
+/**
+ * Maximum marks to show for a subject total. Subjects with custom CA/Exam
+ * maxes accumulate raw marks, so their max is caMax + examMax. Legacy 100/100
+ * subjects keep the weighted total, which is already out of 100.
+ */
+export function expectedTotalFor(caMax = 100, examMax = 100) {
+  const caLimit = Number(caMax) > 0 ? Number(caMax) : 100;
+  const examLimit = Number(examMax) > 0 ? Number(examMax) : 100;
+  return usesCustomMaxes(caLimit, examLimit) ? caLimit + examLimit : 100;
+}
+
 export function computeTotal(caScore, examScore, settings, caMax = 100, examMax = 100) {
   const caLimit = Number(caMax) > 0 ? Number(caMax) : 100;
   const examLimit = Number(examMax) > 0 ? Number(examMax) : 100;
@@ -135,10 +146,7 @@ export function computeTotal(caScore, examScore, settings, caMax = 100, examMax 
   if (ca === null && exam === null) return null;
 
   if (usesCustomMaxes(caLimit, examLimit)) {
-    const caPart = ca === null ? 0 : (ca / caLimit) * caLimit;
-    const examPart = exam === null ? 0 : (exam / examLimit) * examLimit;
-    const denom = caLimit + examLimit || 100;
-    return Math.round(((caPart + examPart) / denom) * 1000) / 10;
+    return Math.round(((ca ?? 0) + (exam ?? 0)) * 10) / 10;
   }
 
   const caWeight = Number(settings?.courseworkWeight ?? 40);
@@ -147,6 +155,34 @@ export function computeTotal(caScore, examScore, settings, caMax = 100, examMax 
   const caPart = ca === null ? 0 : (ca * caWeight) / weightSum;
   const examPart = exam === null ? 0 : (exam * examWeight) / weightSum;
   return Math.round((caPart + examPart) * 10) / 10;
+}
+
+export function scorePercent(total, caMax = 100, examMax = 100, settings) {
+  if (total === null || total === undefined || Number.isNaN(Number(total))) return null;
+  const caLimit = Number(caMax) > 0 ? Number(caMax) : 100;
+  const examLimit = Number(examMax) > 0 ? Number(examMax) : 100;
+  if (usesCustomMaxes(caLimit, examLimit)) {
+    const denom = caLimit + examLimit || 100;
+    return Math.round((Number(total) / denom) * 1000) / 10;
+  }
+  // Legacy 100/100: total is already a weighted percentage.
+  return Math.round(Number(total) * 10) / 10;
+}
+
+/**
+ * Raw CA/exam maximums for a subject at a specific class level. Subjects can
+ * override max marks per level (e.g. Lower Primary 100/100 but Upper Primary
+ * 80/80); `caMax`/`examMax` remain the fallback for older records.
+ */
+export function subjectMaxesForLevel(subject, level = 'LOWER_PRIMARY', fallback = 100) {
+  const entry = subject?.levelMaxes?.[level] || {};
+  const caMax = Number(entry.caMax) > 0
+    ? Number(entry.caMax)
+    : (Number(subject?.caMax) > 0 ? Number(subject.caMax) : fallback);
+  const examMax = Number(entry.examMax) > 0
+    ? Number(entry.examMax)
+    : (Number(subject?.examMax) > 0 ? Number(subject.examMax) : fallback);
+  return { caMax, examMax };
 }
 
 export function competencyFor(score) {

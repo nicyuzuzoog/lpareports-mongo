@@ -98,8 +98,10 @@ const SubjectSchema = makeSchema(
     code: { type: String, required: true },
     levels: { type: [String], enum: LEVELS, default: [] },
     // Maximum raw marks for coursework and exam. Teachers enter scores out of these.
+    // `levelMaxes` overrides them per class level (NURSERY, LOWER_PRIMARY, UPPER_PRIMARY).
     caMax: { type: Number, default: 100, min: 1 },
     examMax: { type: Number, default: 100, min: 1 },
+    levelMaxes: { type: Object, default: {} },
     position: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true }
   },

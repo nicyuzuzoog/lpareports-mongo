@@ -104,14 +104,24 @@ export function computePreviewTotal(ca, exam, courseworkWeight = 40, examWeight 
   const custom = caLimit !== 100 || examLimit !== 100;
 
   if (custom) {
-    const total = (((caNumber ?? 0) + (examNumber ?? 0)) / (caLimit + examLimit || 100)) * 100;
-    return Math.round(total * 10) / 10;
+    return Math.round(((caNumber ?? 0) + (examNumber ?? 0)) * 10) / 10;
   }
 
   const sum = courseworkWeight + examWeight || 100;
   const total =
     ((caNumber ?? 0) * courseworkWeight + (examNumber ?? 0) * examWeight) / sum;
   return Math.round(total * 10) / 10;
+}
+
+export function computePreviewPercent(total, caMax = 100, examMax = 100) {
+  if (total === null || total === undefined || Number.isNaN(Number(total))) return null;
+  const caLimit = Number(caMax) > 0 ? Number(caMax) : 100;
+  const examLimit = Number(examMax) > 0 ? Number(examMax) : 100;
+  const custom = caLimit !== 100 || examLimit !== 100;
+  if (custom) {
+    return Math.round((Number(total) / (caLimit + examLimit || 100)) * 1000) / 10;
+  }
+  return Math.round(Number(total) * 10) / 10;
 }
 
 export function classNames(...values) {

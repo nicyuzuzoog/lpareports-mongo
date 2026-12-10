@@ -129,14 +129,13 @@ export default function ReportCardView({ report }) {
           <thead>
             <tr>
               <th style={{ width: '5%' }}>No</th>
-              <th className="left" style={{ width: isMidterm ? '33%' : '24%' }}>SUBJECT</th>
+              <th className="left" style={{ width: isMidterm ? '33%' : '28%' }}>SUBJECT</th>
               <th style={{ width: '8%' }}>MAX</th>
-              <th style={{ width: isMidterm ? '14%' : '10%' }}>EU</th>
-              {isMidterm ? null : <th style={{ width: '10%' }}>ET</th>}
-              {isMidterm ? null : <th style={{ width: '10%' }}>TOT</th>}
-              {isMidterm ? null : <th style={{ width: '9%' }}>%</th>}
-              <th style={{ width: isMidterm ? '14%' : '9%' }}>GR</th>
-              <th style={{ width: isMidterm ? '10%' : '10%' }}>Result</th>
+              <th style={{ width: isMidterm ? '14%' : '11%' }}>EU</th>
+              {isMidterm ? null : <th style={{ width: '11%' }}>ET</th>}
+              {isMidterm ? null : <th style={{ width: '11%' }}>TOT</th>}
+              <th style={{ width: isMidterm ? '14%' : '10%' }}>GR</th>
+              <th style={{ width: isMidterm ? '12%' : '11%' }}>Result</th>
             </tr>
           </thead>
           <tbody>
@@ -149,7 +148,6 @@ export default function ReportCardView({ report }) {
                     : passed
                       ? 'PASS'
                       : 'FAIL';
-                const pct = mark.total === null || mark.total === undefined ? '—' : `${mark.total}%`;
                 return (
                   <tr key={mark.subjectId || mark.subject || index}>
                     <td>{index + 1}</td>
@@ -158,7 +156,6 @@ export default function ReportCardView({ report }) {
                     <td>{dash(isMidterm ? (mark.midtermScore ?? mark.caScore) : mark.caScore)}</td>
                     {isMidterm ? null : <td>{dash(mark.examScore)}</td>}
                     {isMidterm ? null : <td className="fw-bold">{dash(mark.total)}</td>}
-                    {isMidterm ? null : <td>{pct}</td>}
                     <td className="fw-bold">{dash(mark.grade)}</td>
                     <td style={{ fontWeight: 700 }} title={mark.reason ? reasonLabel(mark.reason) : undefined}>{result}</td>
                   </tr>
@@ -166,7 +163,7 @@ export default function ReportCardView({ report }) {
               })
             ) : (
               <tr>
-                <td colSpan={isMidterm ? 6 : 8} className="empty">
+                <td colSpan={isMidterm ? 6 : 7} className="empty">
                   No assessment scores recorded.
                 </td>
               </tr>
@@ -175,10 +172,9 @@ export default function ReportCardView({ report }) {
               <tr className="report-overall-row">
                 <td className="left subject-name" colSpan="2">TOTAL</td>
                 <td className="fw-bold">{dash(summary.expectedTotalMarks)}</td>
-                <td className="fw-bold">-</td>
+                <td className="fw-bold">{isMidterm ? dash(summary.totalMarks) : '-'}</td>
                 {isMidterm ? null : <td className="fw-bold">-</td>}
                 {isMidterm ? null : <td className="fw-bold">{dash(summary.totalMarks)}</td>}
-                {isMidterm ? null : <td className="fw-bold">{summary.average === null || summary.average === undefined ? '—' : `${summary.average}%`}</td>}
                 <td className="fw-bold">{dash(summary.grade)}</td>
                 <td className="fw-bold">{summary.passPercentage === null || summary.passPercentage === undefined ? '—' : `${summary.passPercentage}%`}</td>
               </tr>

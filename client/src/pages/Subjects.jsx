@@ -11,11 +11,13 @@ const EMPTY_FORM = {
   name: '',
   code: '',
   levels: ['LOWER_PRIMARY'],
-  caMax: 100,
-  examMax: 100,
+  levelMaxes: { LOWER_PRIMARY: { caMax: 100, examMax: 100 } },
   position: 0,
   isActive: true
 };
+
+const DEFAULT_MAXES = { caMax: 100, examMax: 100 };
+
 
 export default function Subjects() {
   const { show: toast } = useToast();
@@ -49,26 +51,53 @@ export default function Subjects() {
   };
 
   const openEdit = (subject) => {
+    const levelMaxes = {};
+    for (const level of subject.levels || []) {
+      const entry = subject.levelMaxes?.[level] || {};
+      levelMaxes[level] = {
+        caMax: Number(entry.caMax ?? subject.caMax) > 0 ? Number(entry.caMax ?? subject.caMax) : 100,
+        examMax: Number(entry.examMax ?? subject.examMax) > 0 ? Number(entry.examMax ?? subject.examMax) : 100
+      };
+    }
     setEditing(subject);
     setForm({
       name: subject.name,
       code: subject.code,
-      levels: subject.levels,
-      caMax: subject.caMax ?? 100,
-      examMax: subject.examMax ?? 100,
+      levels: subject.levels || [],
+      levelMaxes,
       position: subject.position ?? 0,
       isActive: subject.isActive
     });
     setFormOpen(true);
   };
 
-  const toggleLevel = (level) => {
+  const maxFor = (level) => form.levelMaxes?.[level] || DEFAULT_MAXES;
+
+  const setLevelMax = (level, field, value) => {
     setForm((prev) => ({
       ...prev,
-      levels: prev.levels.includes(level)
-        ? prev.levels.filter((item) => item !== level)
-        : [...prev.levels, level]
+      levelMaxes: {
+        ...prev.levelMaxes,
+        [level]: { ...(prev.levelMaxes?.[level] || DEFAULT_MAXES), [field]: value }
+      }
     }));
+  };
+
+  const toggleLevel = (level) => {
+    setForm((prev) => {
+      const has = prev.levels.includes(level);
+      if (has) {
+        return { ...prev, levels: prev.levels.filter((item) => item !== level) };
+      }
+      return {
+        ...prev,
+        levels: [...prev.levels, level],
+        levelMaxes: {
+          ...prev.levelMaxes,
+          [level]: prev.levelMaxes?.[level] || DEFAULT_MAXES
+        }
+      };
+    });
   };
 
   const submit = async (event) => {
@@ -79,12 +108,23 @@ export default function Subjects() {
     }
     setBusy(true);
     try {
+      const levels = form.levels;
+      const levelMaxes = {};
+      for (const level of levels) {
+        const entry = form.levelMaxes?.[level] || DEFAULT_MAXES;
+        levelMaxes[level] = {
+          caMax: Number(entry.caMax) || 100,
+          examMax: Number(entry.examMax) || 100
+        };
+      }
+      const firstMax = levelMaxes[levels[0]] || DEFAULT_MAXES;
       const payload = {
         name: form.name.trim(),
         code: form.code.trim().toUpperCase(),
-        levels: form.levels,
-        caMax: Number(form.caMax) || 100,
-        examMax: Number(form.examMax) || 100,
+        levels,
+        levelMaxes,
+        caMax: firstMax.caMax,
+        examMax: firstMax.examMax,
         position: Number(form.position) || 0,
         isActive: form.isActive
       };
@@ -92,8 +132,8 @@ export default function Subjects() {
         await api.patch(`/subjects/${editing.id}`, payload);
         toast('Subject updated.');
       } else {
-        await api.post('/subjects', payload);
-        toast('Subject created.');
+        const result = await api.post('/subjects', payload);
+        toast(result?.merged ? 'Section(s) added to the existing subject.' : 'Subject created.');
       }
       setFormOpen(false);
       load();
@@ -194,7 +234,20 @@ export default function Subjects() {
                       <span className="mono">{subject.code}</span>
                     </td>
                     <td className="text-muted-2" style={{ fontSize: '0.78rem' }}>
-                      CA {subject.caMax ?? 100} / Ex {subject.examMax ?? 100}
+                      {(subject.levels || []).map((level) => {
+                        const entry = subject.levelMaxes?.[level] || {};
+                        const ca = Number(entry.caMax ?? subject.caMax) > 0
+                          ? Number(entry.caMax ?? subject.caMax)
+                          : 100;
+                        const exam = Number(entry.examMax ?? subject.examMax) > 0
+                          ? Number(entry.examMax ?? subject.examMax)
+                          : 100;
+                        return (
+                          <div key={level}>
+                            {levelLabel(level)}: CA {ca} / Ex {exam}
+                          </div>
+                        );
+                      })}
                     </td>
                     <td>
                       <div className="d-flex flex-wrap gap-1">
@@ -318,39 +371,57 @@ export default function Subjects() {
             </div>
           </div>
 
-          <div className="col-md-6">
-            <label className="form-label">CA max marks *</label>
-            <input
-              type="number"
-              min="1"
-              max="200"
-              className="form-control"
-              value={form.caMax}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, caMax: event.target.value }))
-              }
-              required
-            />
-          </div>
-          <div className="col-md-6">
-            <label className="form-label">Exam max marks *</label>
-            <input
-              type="number"
-              min="1"
-              max="200"
-              className="form-control"
-              value={form.examMax}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, examMax: event.target.value }))
-              }
-              required
-            />
+          <div className="col-12">
+            <label className="form-label">Max marks per section *</label>
+            {form.levels.length ? (
+              <div className="row g-2">
+                {LEVELS.filter((level) => form.levels.includes(level.value)).map((level) => {
+                  const maxes = maxFor(level.value);
+                  const total = (Number(maxes.caMax) || 0) + (Number(maxes.examMax) || 0);
+                  return (
+                    <div className="col-md-4" key={level.value}>
+                      <div className="border rounded-3 p-3 h-100">
+                        <div className="fw-650 mb-2">{level.label}</div>
+                        <label className="form-label">CA max</label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="200"
+                          className="form-control"
+                          value={maxes.caMax}
+                          onChange={(event) => setLevelMax(level.value, 'caMax', event.target.value)}
+                          required
+                        />
+                        <label className="form-label mt-2">Exam max</label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="200"
+                          className="form-control"
+                          value={maxes.examMax}
+                          onChange={(event) => setLevelMax(level.value, 'examMax', event.target.value)}
+                          required
+                        />
+                        <div className="text-muted-2 mt-1" style={{ fontSize: '0.7rem' }}>
+                          Total /{total}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-muted-2" style={{ fontSize: '0.78rem' }}>
+                Tick at least one section above to set its max marks.
+              </div>
+            )}
           </div>
           <div className="col-12">
             <div className="text-muted-2" style={{ fontSize: '0.72rem' }}>
               <i className="bi bi-info-circle me-1" />
-              Teachers will enter raw marks out of these maxes (e.g. CA /30, Exam /70). Total is
-              calculated as a percentage from the marks entered.
+              Each section can have its own CA/Exam maximum (for example Nursery 50/50, Lower
+              Primary 100/100, Upper Primary 80/80). Teachers enter raw marks out of the max for the
+              class section; totals are calculated from those marks.
             </div>
           </div>
 

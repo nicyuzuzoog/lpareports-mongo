@@ -188,14 +188,13 @@ function subjectTable(doc, payload, startY) {
       ]
     : [
         { label: 'No', width: 24, align: 'center' },
-        { label: 'SUBJECT', width: 145, align: 'left' },
+        { label: 'SUBJECT', width: 165, align: 'left' },
         { label: 'MAX', width: 44, align: 'center' },
-        { label: 'EU', width: 50, align: 'center' },
-        { label: 'ET', width: 50, align: 'center' },
-        { label: 'TOT', width: 50, align: 'center' },
-        { label: '%', width: 44, align: 'center' },
-        { label: 'GR', width: 44, align: 'center' },
-        { label: 'Result', width: 64.28, align: 'center' }
+        { label: 'EU', width: 54, align: 'center' },
+        { label: 'ET', width: 54, align: 'center' },
+        { label: 'TOT', width: 54, align: 'center' },
+        { label: 'GR', width: 50, align: 'center' },
+        { label: 'Result', width: 70.28, align: 'center' }
       ];
 
   const header = drawColumns(doc, columns, startY);
@@ -206,8 +205,9 @@ function subjectTable(doc, payload, startY) {
     if (index % 2 === 1) doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill(COLORS.light);
     doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.35).stroke(COLORS.line);
 
-    const score = mark.total;
-    const passed = score !== null && score !== undefined ? Number(score) >= passMark : null;
+    const passed = mark.passed !== null && mark.passed !== undefined
+      ? Boolean(mark.passed)
+      : (mark.percent !== null && mark.percent !== undefined ? Number(mark.percent) >= passMark : null);
     const reasonText = mark.reason
       ? String(mark.reason).replace(/^OTHER:\s*/i, '').slice(0, 12).toUpperCase()
       : '';
@@ -227,7 +227,6 @@ function subjectTable(doc, payload, startY) {
         ? COLORS.green
         : COLORS.amber;
 
-    const pct = mark.total === null || mark.total === undefined ? '-' : `${mark.total}%`;
     const values = isMidterm
       ? [index + 1, mark.subject, mark.expectedMark ?? 100, mark.midtermScore ?? mark.caScore ?? '-', mark.grade || '-', resultText]
       : [
@@ -237,7 +236,6 @@ function subjectTable(doc, payload, startY) {
           mark.caScore ?? '-',
           mark.examScore ?? '-',
           mark.total ?? '-',
-          pct,
           mark.grade || '-',
           resultText
         ];
@@ -245,15 +243,14 @@ function subjectTable(doc, payload, startY) {
     values.forEach((value, columnIndex) => {
       const column = columns[columnIndex];
       const isMarks = isMidterm ? columnIndex === 3 : [3, 4, 5].includes(columnIndex);
-      const isPct = !isMidterm && columnIndex === 6;
-      const isGrade = isMidterm ? columnIndex === 4 : columnIndex === 7;
+      const isGrade = isMidterm ? columnIndex === 4 : columnIndex === 6;
       const isResult = columnIndex === values.length - 1;
 
       if (isResult) {
         drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, resultBg, resultColor);
         return;
       }
-      if ((isMarks || isPct) && value !== '-') {
+      if (isMarks && value !== '-') {
         drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#f7f7f7', COLORS.ink);
         return;
       }
@@ -271,11 +268,10 @@ function subjectTable(doc, payload, startY) {
   });
 
   const summary = payload.summary || {};
-  const avg = summary.average === null || summary.average === undefined ? '-' : `${summary.average}%`;
   const passPct = summary.passPercentage == null ? '-' : `${summary.passPercentage}%`;
   const totalsRow = isMidterm
     ? ['TOTAL', '', summary.expectedTotalMarks ?? '-', summary.totalMarks ?? '-', summary.grade ?? '-', passPct]
-    : ['TOTAL', '', summary.expectedTotalMarks ?? '-', '-', '-', summary.totalMarks ?? '-', avg, summary.grade ?? '-', passPct];
+    : ['TOTAL', '', summary.expectedTotalMarks ?? '-', '-', '-', summary.totalMarks ?? '-', summary.grade ?? '-', passPct];
   doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill('#d9d9d9');
   doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.5).stroke(COLORS.ink);
   totalsRow.forEach((value, columnIndex) => {

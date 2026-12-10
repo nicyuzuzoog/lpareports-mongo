@@ -6,6 +6,9 @@ import {
   gradeFor,
   ordinal,
   reportTypeLabel,
+  scorePercent,
+  subjectMaxesForLevel,
+  expectedTotalFor,
   termLabel
 } from '../lib/grading.js';
 
@@ -22,26 +25,68 @@ function assessedMarks(marks, type) {
  * Summary for one card. MIDTERM reports rank/average on midtermScore; all
  * other types use `total` (coursework + exam weights only, never midterm).
  */
+function markPercent(mark, type = 'TERM', level = 'LOWER_PRIMARY') {
+  if (type === 'MIDTERM') {
+    const value = mark?.midtermScore;
+    return value === null || value === undefined || value === '' ? null : Number(value);
+  }
+  const { caMax, examMax } = subjectMaxesForLevel(mark?.subject, level);
+  return scorePercent(totalForMark(mark, type, level), caMax, examMax);
+}
+
+/**
+ * Score used in reports. Subjects with custom CA/Exam maxes accumulate raw
+ * marks, so they are rebuilt from caScore + examScore. This keeps old marks
+ * consistent after a subject's max marks are changed. Legacy 100/100 subjects
+ * keep the stored weighted total.
+ */
+function totalForMark(mark, type = 'TERM', level = 'LOWER_PRIMARY') {
+  if (type === 'MIDTERM') return effectiveScoreFor(mark, type);
+  const { caMax, examMax } = subjectMaxesForLevel(mark?.subject, level);
+  if (Number(caMax) === 100 && Number(examMax) === 100) {
+    return effectiveScoreFor(mark, type);
+  }
+  const toNumber = (value) =>
+    value === null || value === undefined || value === '' ? null : Number(value);
+  const ca = toNumber(mark?.caScore);
+  const exam = toNumber(mark?.examScore);
+  if (ca === null && exam === null) return null;
+  return Math.round(((ca ?? 0) + (exam ?? 0)) * 10) / 10;
+}
+
 export function summariseMarks(marks, level, settings, type = 'TERM') {
-  const assessed = assessedMarks(marks, type);
-  const scores = assessed.map((entry) => entry.score);
-  const average = averageOf(scores);
+  const assessed = (marks || [])
+    .map((mark) => {
+      const raw = totalForMark(mark, type, level);
+      const pct = markPercent(mark, type, level);
+      const { caMax, examMax } = subjectMaxesForLevel(mark?.subject, level);
+      const max = type === 'MIDTERM' ? 100 : expectedTotalFor(caMax, examMax);
+      return { mark, raw, pct, max };
+    })
+    .filter((entry) => entry.raw !== null && !Number.isNaN(entry.raw));
+
+  const totalMarks = Math.round(assessed.reduce((acc, entry) => acc + Number(entry.raw || 0), 0) * 10) / 10;
+  const expectedTotalMarks = Math.round(assessed.reduce((acc, entry) => acc + Number(entry.max || 0), 0) * 10) / 10;
+  const average = expectedTotalMarks > 0
+    ? Math.round((totalMarks / expectedTotalMarks) * 1000) / 10
+    : null;
   const gradeInfo = gradeFor(average, level, settings);
-  const points = scores
+  const percents = assessed.map((entry) => entry.pct).filter((v) => v !== null);
+  const points = percents
     .map((score) => gradeFor(score, level, settings).points)
     .filter((point) => point !== null && point !== undefined);
   const aggregate = points.length ? points.reduce((a, b) => a + b, 0) : null;
 
   const passMark = Number(settings?.passMark ?? 50);
-  const passedSubjects = scores.filter((score) => Number(score) >= passMark).length;
-  const failedSubjects = scores.filter((score) => Number(score) < passMark).length;
+  const passedSubjects = percents.filter((score) => Number(score) >= passMark).length;
+  const failedSubjects = percents.filter((score) => Number(score) < passMark).length;
   const passPercentage =
     assessed.length > 0 ? Math.round((passedSubjects / assessed.length) * 1000) / 10 : null;
 
   return {
     subjectsAssessed: assessed.length,
-    expectedTotalMarks: assessed.length * 100,
-    totalMarks: Math.round(scores.reduce((acc, score) => acc + Number(score || 0), 0) * 10) / 10,
+    expectedTotalMarks,
+    totalMarks,
     average,
     grade: gradeInfo.grade,
     remark: gradeInfo.remark,
@@ -64,12 +109,12 @@ export function markRows(report, settings, type = 'TERM') {
         String(a.subject?.name || '').localeCompare(String(b.subject?.name || ''))
     )
     .map((mark, index) => {
-      const score = effectiveScoreFor(mark, type);
-      const gradeInfo = gradeFor(score, level, settings);
-      const passed = score === null ? null : Number(score) >= passMark;
-      const caMax = Number(mark.subject?.caMax) > 0 ? Number(mark.subject.caMax) : 100;
-      const examMax = Number(mark.subject?.examMax) > 0 ? Number(mark.subject.examMax) : 100;
-      const expectedMark = caMax === 100 && examMax === 100 ? 100 : caMax + examMax;
+      const raw = totalForMark(mark, type, level);
+      const pct = markPercent(mark, type, level);
+      const gradeInfo = gradeFor(pct, level, settings);
+      const passed = pct === null ? null : Number(pct) >= passMark;
+      const { caMax, examMax } = subjectMaxesForLevel(mark.subject, level);
+      const expectedMark = type === 'MIDTERM' ? 100 : expectedTotalFor(caMax, examMax);
       return {
         number: index + 1,
         subject: mark.subject?.name || 'Subject',
@@ -80,7 +125,8 @@ export function markRows(report, settings, type = 'TERM') {
         caScore: mark.caScore ?? null,
         midtermScore: mark.midtermScore ?? null,
         examScore: mark.examScore ?? null,
-        total: type === 'MIDTERM' ? score : mark.total ?? null,
+        total: raw ?? null,
+        percent: pct,
         grade: gradeInfo.grade,
         remark: gradeInfo.remark,
         reason: mark.reason ?? null,
