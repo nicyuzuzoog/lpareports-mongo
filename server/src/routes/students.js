@@ -149,8 +149,12 @@ router.get(
       return positionsCache.get(key);
     };
 
+    const visibleCards =
+      req.user.role === 'DOS'
+        ? student.reportCards.filter((card) => card.status === 'APPROVED')
+        : student.reportCards;
     const reportCards = await Promise.all(
-      student.reportCards.map(async (card) => {
+      visibleCards.map(async (card) => {
         const type = cardTypeName(card);
         const summary = summariseMarks(
           card.marks,
