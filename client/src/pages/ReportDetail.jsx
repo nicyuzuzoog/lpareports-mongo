@@ -41,11 +41,12 @@ export default function ReportDetail() {
   const [weights, setWeights] = useState({ coursework: 40, exam: 60 });
   const [termStatus, setTermStatus] = useState({});
 
-  const isManager = ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'].includes(user.role);
+  const canApprove = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
   const canReject = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
-  const canDelete = user.role === 'SUPER_ADMIN' || user.canDelete;
+  const canDownload = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
+  const canDelete = (user.role === 'SUPER_ADMIN' || user.canDelete) && user.role !== 'DOS';
   const termClosed = termStatus?.[String(report?.year)]?.[report?.term] === 'CLOSED';
-  const canEditGrades = isManager && !termClosed;
+  const canEditGrades = canApprove && !termClosed;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -230,21 +231,25 @@ export default function ReportDetail() {
         </div>
 
         <div className="d-flex flex-wrap gap-2">
-          <button type="button" className="btn btn-outline-brand" onClick={() => window.print()}>
-            <i className="bi bi-printer me-2" />
-            Print
-          </button>
-          <button type="button" className="btn btn-outline-brand" onClick={downloadPdf} disabled={busy === 'download'}>
-            {busy === 'download' ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-file-earmark-pdf me-2" />}
-            PDF
-          </button>
+          {canDownload ? (
+            <button type="button" className="btn btn-outline-brand" onClick={() => window.print()}>
+              <i className="bi bi-printer me-2" />
+              Print
+            </button>
+          ) : null}
+          {canDownload ? (
+            <button type="button" className="btn btn-outline-brand" onClick={downloadPdf} disabled={busy === 'download'}>
+              {busy === 'download' ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-file-earmark-pdf me-2" />}
+              PDF
+            </button>
+          ) : null}
           {canEditGrades ? (
             <button type="button" className="btn btn-outline-brand" onClick={openGrades}>
               <i className="bi bi-table me-2" />
               Edit grades
             </button>
           ) : null}
-          {report.status === 'DRAFT' ? (
+          {report.status === 'DRAFT' && canApprove ? (
             <button
               type="button"
               className="btn btn-brand"
@@ -255,7 +260,7 @@ export default function ReportDetail() {
               Submit
             </button>
           ) : null}
-          {isManager && report.status !== 'APPROVED' ? (
+          {canApprove && report.status !== 'APPROVED' ? (
             <button
               type="button"
               className="btn btn-accent"

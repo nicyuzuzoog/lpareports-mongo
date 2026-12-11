@@ -193,7 +193,7 @@ router.get(
       },
       byLevel,
       termAverages,
-      recentReports: recent,
+      recentReports: req.user.role === 'TEACHER' ? [] : recent,
       teacherClasses,
       mySubjects: req.user.subjects.map((entry) => ({
         id: entry.subject.id,

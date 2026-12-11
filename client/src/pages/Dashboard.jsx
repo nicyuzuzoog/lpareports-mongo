@@ -143,11 +143,11 @@ export default function Dashboard() {
               <button type="button" className="btn btn-outline-brand text-start" onClick={() => navigate('/assessments')}>
                 <i className="bi bi-clipboard2-plus me-2" />Enter or update assessment scores
               </button>
-              <button type="button" className="btn btn-outline-brand text-start" onClick={() => navigate('/reports')}>
-                <i className="bi bi-file-earmark-plus me-2" />Generate class report cards
-              </button>
               {isManager ? (
                 <>
+                  <button type="button" className="btn btn-outline-brand text-start" onClick={() => navigate('/reports')}>
+                    <i className="bi bi-file-earmark-plus me-2" />Generate class report cards
+                  </button>
                   <button type="button" className="btn btn-outline-brand text-start" onClick={() => navigate('/approvals')}>
                     <i className="bi bi-patch-check me-2" />Review reports awaiting approval
                   </button>
@@ -193,11 +193,13 @@ export default function Dashboard() {
       </div>
 
       <div className="row g-4">
-        <div className={isManager ? 'col-lg-8' : 'col-12'}>
+        <div className={isManager ? 'col-lg-8' : 'd-none'}>
           <div className="card-soft">
             <div className="card-header">
               <span><i className="bi bi-clock-history me-2 text-muted-2" />Recently updated reports</span>
-              <Link to="/reports" className="btn btn-sm btn-outline-brand">View all</Link>
+              {isManager ? (
+                <Link to="/reports" className="btn btn-sm btn-outline-brand">View all</Link>
+              ) : null}
             </div>
             <div className="table-responsive">
               {recentReports.length ? (
@@ -216,9 +218,13 @@ export default function Dashboard() {
                     {recentReports.map((report) => (
                       <tr key={report.id}>
                         <td>
-                          <Link to={`/reports/${report.id}`} className="fw-650">
-                            {report.student.fullName}
-                          </Link>
+                          {isManager ? (
+                            <Link to={`/reports/${report.id}`} className="fw-650">
+                              {report.student.fullName}
+                            </Link>
+                          ) : (
+                            <span className="fw-650">{report.student.fullName}</span>
+                          )}
                           <div className="text-muted-2 mono">{report.student.code}</div>
                         </td>
                         <td>{report.className}</td>
@@ -235,7 +241,7 @@ export default function Dashboard() {
                   icon="bi-file-earmark-x"
                   title="No report cards yet"
                   message="Generate report cards for a class to get started."
-                  action={<Link to="/reports" className="btn btn-brand btn-sm">Open report cards</Link>}
+                  action={isManager ? <Link to="/reports" className="btn btn-brand btn-sm">Open report cards</Link> : null}
                 />
               )}
             </div>

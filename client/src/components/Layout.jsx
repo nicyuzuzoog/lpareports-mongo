@@ -12,12 +12,12 @@ const NAV_SECTIONS = [
       { to: '/', label: 'Dashboard', icon: 'bi-grid-1x2-fill', end: true },
       { to: '/students', label: 'Students', icon: 'bi-people-fill' },
       { to: '/assessments', label: 'Assessments', icon: 'bi-clipboard2-check-fill' },
-      { to: '/reports', label: 'Report Cards', icon: 'bi-file-earmark-text-fill' },
+      { to: '/reports', label: 'Report Cards', icon: 'bi-file-earmark-text-fill', roles: ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'] },
       {
         to: '/approvals',
         label: 'Approvals',
         icon: 'bi-patch-check-fill',
-        roles: ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'],
+        roles: ['SUPER_ADMIN', 'HEAD_TEACHER'],
         badge: true
       }
     ]

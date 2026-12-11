@@ -213,10 +213,12 @@ export default function Assessments() {
         title="Assessments"
         subtitle="Record coursework and end-of-term exam marks. Every student without marks must have a reason before saving."
       >
-        <Link to="/reports" className="btn btn-outline-brand">
-          <i className="bi bi-file-earmark-text me-2" />
-          Report cards
-        </Link>
+        {['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'].includes(user.role) ? (
+          <Link to="/reports" className="btn btn-outline-brand">
+            <i className="bi bi-file-earmark-text me-2" />
+            Report cards
+          </Link>
+        ) : null}
         <button type="button" className="btn btn-brand" onClick={save} disabled={!canSave || saving}>
           {saving ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-cloud-check me-2" />}
           Save all scores

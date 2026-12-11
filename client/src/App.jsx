@@ -38,12 +38,26 @@ export default function App() {
         <Route path="students" element={<Students />} />
         <Route path="students/:id" element={<StudentDetail />} />
         <Route path="assessments" element={<Assessments />} />
-        <Route path="reports" element={<Reports />} />
-        <Route path="reports/:id" element={<ReportDetail />} />
+        <Route
+          path="reports"
+          element={
+            <Protected roles={MANAGERS}>
+              <Reports />
+            </Protected>
+          }
+        />
+        <Route
+          path="reports/:id"
+          element={
+            <Protected roles={MANAGERS}>
+              <ReportDetail />
+            </Protected>
+          }
+        />
         <Route
           path="approvals"
           element={
-            <Protected roles={MANAGERS}>
+            <Protected roles={['SUPER_ADMIN', 'HEAD_TEACHER']}>
               <Approvals />
             </Protected>
           }

@@ -23,11 +23,21 @@ import {
   assertClassAccess,
   canApprove,
   canReject,
-  requireDeletePermission
+  requireDeletePermission,
+  requireRole
 } from '../middleware/auth.js';
 
 const router = Router();
 router.use(authenticate);
+router.use(requireRole('SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'));
+
+function isDos(user) {
+  return user?.role === 'DOS';
+}
+
+function assertNotDosWrite(user, message = 'DOS can only view approved reports.') {
+  if (isDos(user)) throw new HttpError(403, message);
+}
 
 const resultTermSchema = z.enum(['TERM1', 'TERM2', 'TERM3', 'ANNUAL']);
 const reportTypeSchema = z.enum(['MIDTERM', 'TERM', 'ANNUAL']);
@@ -36,6 +46,18 @@ const statusSchema = z.enum(['DRAFT', 'SUBMITTED', 'APPROVED']);
 const generateSchema = z
   .object({
     classId: z.string().min(1),
+    term: z.enum(['TERM1', 'TERM2', 'TERM3']).optional(),
+    year: z.number().int().min(2000).max(2100),
+    type: reportTypeSchema.default('TERM')
+  })
+  .refine((data) => data.type === 'ANNUAL' || Boolean(data.term), {
+    message: 'Term is required for this report type.',
+    path: ['term']
+  });
+
+const completenessSchema = z
+  .object({
+    classId: z.string().min(1).optional(),
     term: z.enum(['TERM1', 'TERM2', 'TERM3']).optional(),
     year: z.number().int().min(2000).max(2100),
     type: reportTypeSchema.default('TERM')
@@ -121,6 +143,9 @@ async function loadReport(reportId, campusId) {
 async function buildAndCheck(reportId, user) {
   const report = await loadReport(reportId, user.campusId);
   await assertClassAccess(user, report.classId);
+  if (isDos(user) && report.status !== 'APPROVED') {
+    throw new HttpError(403, 'DOS can only view approved reports.');
+  }
   return report;
 }
 
@@ -149,8 +174,125 @@ async function assessedCount(report, user) {
 }
 
 router.get(
+  '/completeness',
+  asyncHandler(async (req, res) => {
+    if (!['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'].includes(req.user.role)) {
+      throw new HttpError(403, 'Only the DOS, Head Teacher or Super Admin can view assessment completeness.');
+    }
+    const data = completenessSchema.parse({
+      ...(req.query.classId ? { classId: String(req.query.classId) } : {}),
+      ...(req.query.term ? { term: String(req.query.term) } : {}),
+      year: Number(req.query.year || new Date().getFullYear()),
+      type: req.query.type ? String(req.query.type) : 'TERM'
+    });
+
+    const term = data.type === 'ANNUAL' ? 'ANNUAL' : data.term;
+    let classIds = [];
+    if (data.classId) {
+      await assertClassAccess(req.user, data.classId);
+      classIds = [data.classId];
+    } else {
+      const allowed = await allowedClassIds(req.user);
+      classIds = allowed || [];
+      if (!allowed) {
+        const all = await prisma.schoolClass.findMany({ where: { campusId: req.user.campusId }, select: { id: true } });
+        classIds = all.map((c) => c.id);
+      }
+    }
+
+    const classes = await prisma.schoolClass.findMany({
+      where: { campusId: req.user.campusId, id: { in: classIds } },
+      orderBy: [{ level: 'asc' }, { name: 'asc' }]
+    });
+    const settings = await getSettings(req.user.campusId);
+
+    const results = [];
+    for (const schoolClass of classes) {
+      const students = await prisma.student.findMany({
+        where: { campusId: req.user.campusId, classId: schoolClass.id, isActive: true },
+        select: { id: true, code: true, firstName: true, lastName: true }
+      });
+      const subjects = (await prisma.subject.findMany({
+        where: { campusId: req.user.campusId, isActive: true },
+        select: { id: true, name: true, code: true, levels: true, caMax: true, examMax: true, levelMaxes: true }
+      })).filter((subject) => Array.isArray(subject.levels) && subject.levels.includes(schoolClass.level));
+
+      if (data.type === 'ANNUAL') {
+        const termCards = await prisma.reportCard.findMany({
+          where: { campusId: req.user.campusId, classId: schoolClass.id, year: data.year, term: { in: ['TERM1', 'TERM2', 'TERM3'] } },
+          include: { marks: { where: { campusId: req.user.campusId }, select: { caScore: true, examScore: true, midtermScore: true, reason: true } } }
+        });
+        const byStudentTerm = new Map();
+        for (const card of termCards.filter((c) => !c.type || c.type === 'TERM')) {
+          const key = `${card.studentId}|${card.term}`;
+          byStudentTerm.set(key, card);
+        }
+        const missing = students.map((student) => {
+          const missingTerms = ['TERM1', 'TERM2', 'TERM3'].filter((t) => {
+            const card = byStudentTerm.get(`${student.id}|${t}`);
+            return !card || !card.marks.some((m) => m.caScore !== null || m.examScore !== null || m.midtermScore !== null);
+          });
+          return missingTerms.length ? { ...student, missingTerms } : null;
+        }).filter(Boolean);
+        results.push({
+          classId: schoolClass.id,
+          className: schoolClass.name,
+          level: schoolClass.level,
+          studentCount: students.length,
+          subjectCount: subjects.length,
+          missingCount: missing.length,
+          missing
+        });
+        continue;
+      }
+
+      const cards = await prisma.reportCard.findMany({
+        where: { campusId: req.user.campusId, classId: schoolClass.id, term, year: data.year, type: data.type },
+        include: { marks: { where: { campusId: req.user.campusId }, select: { subjectId: true, caScore: true, examScore: true, midtermScore: true, reason: true } } }
+      });
+      const cardByStudent = new Map(cards.map((card) => [card.studentId, card]));
+      const missing = [];
+      for (const student of students) {
+        const card = cardByStudent.get(student.id);
+        const marks = card?.marks || [];
+        const missingSubjects = subjects.filter((subject) => {
+          const mark = marks.find((m) => m.subjectId === subject.id);
+          if (!mark) return true;
+          const hasScore = mark.caScore !== null || mark.examScore !== null || (data.type === 'MIDTERM' && mark.midtermScore !== null);
+          const hasReason = !!String(mark.reason || '').trim();
+          return !hasScore && !hasReason;
+        }).map((subject) => ({ id: subject.id, name: subject.name, code: subject.code }));
+        if (missingSubjects.length || !card) {
+          missing.push({
+            ...student,
+            missingSubjects,
+            hasReport: Boolean(card),
+            status: card?.status || null
+          });
+        }
+      }
+      results.push({
+        classId: schoolClass.id,
+        className: schoolClass.name,
+        level: schoolClass.level,
+        studentCount: students.length,
+        subjectCount: subjects.length,
+        missingCount: missing.length,
+        missing
+      });
+    }
+
+    res.json({ term, year: data.year, type: data.type, classes: results });
+  })
+);
+
+router.get(
   '/',
   asyncHandler(async (req, res) => {
+    if (isDos(req.user)) {
+      // DOS is read-only and may only see reports after approval.
+      req.query.status = 'APPROVED';
+    }
     const { classId, level, status, search } = req.query;
     const term = req.query.term ? resultTermSchema.parse(req.query.term) : undefined;
     const type = req.query.type ? reportTypeSchema.parse(req.query.type) : undefined;
@@ -276,6 +418,10 @@ router.get(
 router.get(
   '/:id/pdf',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user, 'DOS can only view approved reports and cannot download them.');
+    if (!['SUPER_ADMIN', 'HEAD_TEACHER'].includes(req.user.role)) {
+      throw new HttpError(403, 'Only the Head Teacher or Super Admin can download report cards.');
+    }
     const report = await buildAndCheck(req.params.id, req.user);
     const settings = await getSettings(req.user.campusId);
     const payload = await buildReportPayload(report.id, settings);
@@ -478,6 +624,7 @@ router.patch(
   '/:id',
   asyncHandler(async (req, res) => {
     // Comments stay in the database for the audit trail but are never exposed.
+    assertNotDosWrite(req.user);
     const data = detailsSchema.parse(req.body);
     const report = await buildAndCheck(req.params.id, req.user);
 
@@ -525,6 +672,7 @@ router.patch(
 router.post(
   '/:id/submit',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     const report = await buildAndCheck(req.params.id, req.user);
     if (report.status === 'APPROVED') throw new HttpError(400, 'This report is already approved.');
     if (report.status !== 'DRAFT' && req.user.role === 'TEACHER') {
@@ -560,6 +708,7 @@ router.post(
 router.post(
   '/:id/approve',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     if (!canApprove(req.user)) {
       throw new HttpError(403, 'Only the DOS, Head Teacher or Super Admin can approve reports.');
     }
@@ -592,6 +741,7 @@ router.post(
 router.post(
   '/:id/reject',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     if (!canReject(req.user)) {
       throw new HttpError(403, 'Only the Head Teacher or Super Admin can reject a report.');
     }
@@ -643,6 +793,7 @@ router.post(
 router.post(
   '/:id/reopen',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     if (!canApprove(req.user)) {
       throw new HttpError(403, 'Only the DOS, Head Teacher or Super Admin can reopen reports.');
     }
@@ -676,6 +827,7 @@ router.post(
 router.patch(
   '/:id/marks',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     if (!canApprove(req.user)) {
       throw new HttpError(403, 'Only the DOS, Head Teacher or Super Admin can edit grades from here.');
     }
@@ -799,6 +951,7 @@ router.delete(
   '/:id',
   requireDeletePermission,
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     const report = await buildAndCheck(req.params.id, req.user);
     await prisma.reportCard.delete({ where: { id: report.id, campusId: req.user.campusId } });
 
@@ -822,6 +975,10 @@ router.delete(
 router.post(
   '/bulk-pdf',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user, 'DOS can only view approved reports and cannot download them.');
+    if (!['SUPER_ADMIN', 'HEAD_TEACHER'].includes(req.user.role)) {
+      throw new HttpError(403, 'Only the Head Teacher or Super Admin can download report cards.');
+    }
     const data = generateSchema.extend({ status: statusSchema.optional() }).parse(req.body);
     await assertClassAccess(req.user, data.classId);
 
@@ -887,6 +1044,7 @@ router.post(
 router.post(
   '/bulk-reject',
   asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
     if (!canReject(req.user)) {
       throw new HttpError(403, 'Only the Head Teacher or Super Admin can reject reports.');
     }

@@ -183,7 +183,8 @@ router.get(
     res.json({
       student: {
         ...publicStudent(student),
-        reportCards
+        // Teachers have no access to report cards.
+        reportCards: req.user.role === 'TEACHER' ? [] : reportCards
       }
     });
   })

@@ -8,9 +8,10 @@ import Modal from '../components/Modal.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading, Pagination } from '../components/Feedback.jsx';
 import { REPORT_TYPES, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
-import { classPosition, percent, reportTypeLabel, termLabel } from '../utils/format.js';
+import { classPosition, levelLabel, percent, reportTypeLabel, termLabel } from '../utils/format.js';
 
 const MANAGERS = ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'];
+const DOWNLOADERS = ['SUPER_ADMIN', 'HEAD_TEACHER'];
 
 export default function Reports() {
   const { user } = useAuth();
@@ -31,9 +32,12 @@ export default function Reports() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [missingOpen, setMissingOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(null);
   const [rejecting, setRejecting] = useState(false);
+  const [missingLoading, setMissingLoading] = useState(false);
+  const [missingData, setMissingData] = useState(null);
 
   const [generateForm, setGenerateForm] = useState({
     classId: '',
@@ -59,6 +63,7 @@ export default function Reports() {
   });
 
   const canGenerate = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
+  const canDownload = DOWNLOADERS.includes(user.role);
 
   const isManager = MANAGERS.includes(user.role);
 
@@ -104,6 +109,26 @@ export default function Reports() {
   const setFilter = (field, value) => {
     setPage(1);
     setFilters((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const loadMissing = async () => {
+    setMissingLoading(true);
+    try {
+      const params = new URLSearchParams({
+        year: String(filters.year),
+        type: filters.type || 'TERM'
+      });
+      if (filters.classId) params.set('classId', filters.classId);
+      const term = (filters.type || 'TERM') === 'ANNUAL' ? null : (filters.term || 'TERM3');
+      if (term) params.set('term', term);
+      const result = await api.get(`/reports/completeness?${params.toString()}`);
+      setMissingData(result);
+      setMissingOpen(true);
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setMissingLoading(false);
+    }
   };
 
   const runGenerate = async (event) => {
@@ -220,10 +245,18 @@ export default function Reports() {
             Generate reports
           </button>
         ) : null}
-        <button type="button" className="btn btn-outline-brand" onClick={() => setBulkOpen(true)}>
-          <i className="bi bi-download me-2" />
-          Download all class reports
-        </button>
+        {canDownload ? (
+          <button type="button" className="btn btn-outline-brand" onClick={() => setBulkOpen(true)}>
+            <i className="bi bi-download me-2" />
+            Download all class reports
+          </button>
+        ) : null}
+        {isManager ? (
+          <button type="button" className="btn btn-outline-brand" onClick={loadMissing} disabled={missingLoading}>
+            {missingLoading ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-list-check me-2" />}
+            Missing results
+          </button>
+        ) : null}
         {canGenerate ? (
           <button type="button" className="btn btn-outline-danger" onClick={() => setRejectOpen(true)}>
             <i className="bi bi-arrow-counterclockwise me-2" />
@@ -335,19 +368,21 @@ export default function Reports() {
                         <Link to={`/reports/${report.id}`} className="btn btn-sm btn-outline-brand" title="Open report">
                           <i className="bi bi-eye" />
                         </Link>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-brand"
-                          title="Download PDF"
-                          onClick={() => downloadOne(report)}
-                          disabled={downloading === report.id}
-                        >
-                          {downloading === report.id ? (
-                            <span className="spinner-border spinner-border-sm" />
-                          ) : (
-                            <i className="bi bi-file-earmark-pdf" />
-                          )}
-                        </button>
+                        {canDownload ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-brand"
+                            title="Download PDF"
+                            onClick={() => downloadOne(report)}
+                            disabled={downloading === report.id}
+                          >
+                            {downloading === report.id ? (
+                              <span className="spinner-border spinner-border-sm" />
+                            ) : (
+                              <i className="bi bi-file-earmark-pdf" />
+                            )}
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -653,6 +688,91 @@ export default function Reports() {
           </form>
         </Modal>
       ) : null}
+
+      <Modal
+        show={missingOpen}
+        onClose={() => setMissingOpen(false)}
+        title="Missing results"
+        subtitle={
+          missingData
+            ? `${reportTypeLabel(missingData.type)} ${missingData.term && missingData.term !== 'ANNUAL' ? `- ${termLabel(missingData.term)} ` : ''}${missingData.year}`
+            : ''
+        }
+        size="xl"
+        footer={
+          <button type="button" className="btn btn-outline-brand" onClick={() => setMissingOpen(false)}>
+            Close
+          </button>
+        }
+      >
+        {!missingData || !missingData.classes?.length ? (
+          <div className="alert alert-info mb-0">
+            <i className="bi bi-info-circle me-1" />
+            No classes are available for this selection.
+          </div>
+        ) : missingData.classes.every((item) => !item.missingCount) ? (
+          <div className="alert alert-success mb-0">
+            <i className="bi bi-check-circle me-1" />
+            All students have results recorded for this selection.
+          </div>
+        ) : (
+          <div className="d-flex flex-column gap-3">
+            {missingData.classes
+              .filter((item) => item.missingCount > 0)
+              .map((item) => (
+                <div key={item.classId} className="card-soft">
+                  <div className="card-body py-2">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                      <div>
+                        <span className="fw-650">{item.className}</span>
+                        <span className="text-muted-2 ms-2">{item.level ? levelLabel(item.level) : ''}</span>
+                      </div>
+                      <span className="badge badge-soft-danger">
+                        {item.missingCount} of {item.studentCount} student(s) missing
+                      </span>
+                    </div>
+                    <div className="table-responsive">
+                      <table className="table-clean mb-0">
+                        <thead>
+                          <tr>
+                            <th>Student</th>
+                            <th>What is missing</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {item.missing.map((student) => (
+                            <tr key={student.id}>
+                              <td>
+                                <div className="fw-650">{`${student.firstName || ''} ${student.lastName || ''}`.trim()}</div>
+                                <div className="mono">{student.code}</div>
+                              </td>
+                              <td>
+                                {missingData.type === 'ANNUAL' ? (
+                                  <span>
+                                    {(student.missingTerms || []).map(termLabel).join(', ') || 'No term results'}
+                                  </span>
+                                ) : (
+                                  <div className="d-flex flex-wrap gap-1">
+                                    {!student.hasReport ? (
+                                      <span className="badge badge-soft-warning">No report card generated</span>
+                                    ) : null}
+                                    {(student.missingSubjects || []).map((subject) => (
+                                      <span key={subject.id} className="badge badge-soft-danger">{subject.name}</span>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

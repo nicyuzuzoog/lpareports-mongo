@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading } from '../components/Feedback.jsx';
@@ -18,6 +19,8 @@ import {
 
 export default function StudentDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const canViewReports = ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'].includes(user.role);
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -50,10 +53,12 @@ export default function StudentDetail() {
         title={fullName(student)}
         subtitle={`${student.code} · ${student.className} (${levelLabel(student.level)})`}
       >
-        <Link to="/reports" className="btn btn-outline-brand">
-          <i className="bi bi-file-earmark-text me-2" />
-          Report cards
-        </Link>
+        {canViewReports ? (
+          <Link to="/reports" className="btn btn-outline-brand">
+            <i className="bi bi-file-earmark-text me-2" />
+            Report cards
+          </Link>
+        ) : null}
       </PageHeader>
 
       <div className="row g-4">
@@ -99,7 +104,7 @@ export default function StudentDetail() {
           </div>
         </div>
 
-        <div className="col-lg-8">
+        <div className={canViewReports ? 'col-lg-8' : 'col-lg-8 d-none'}>
           <div className="card-soft">
             <div className="card-header">
               <span>Report card history</span>
