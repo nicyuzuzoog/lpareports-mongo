@@ -4,6 +4,13 @@ import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
 import { reasonLabel } from '../utils/reasons.js';
 
 const dash = (value) => (value === null || value === undefined || value === '' ? '—' : value);
+const score = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  const number = Number(value);
+  if (Number.isNaN(number)) return String(value);
+  const rounded = Math.round(number * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+};
 const percent = (value) =>
   value === null || value === undefined || value === '' ? '—' : `${value}%`;
 
@@ -251,10 +258,10 @@ export default function ReportCardView({ report }) {
                   <tr key={mark.subjectId || mark.subject || index}>
                     <td>{index + 1}</td>
                     <td className="left subject-name">{mark.subject || '—'}</td>
-                    <td>{dash(mark.expectedMark ?? 100)}</td>
-                    <td>{dash(isMidterm ? (mark.midtermScore ?? mark.caScore) : mark.caScore)}</td>
-                    {isMidterm ? null : <td>{dash(mark.examScore)}</td>}
-                    {isMidterm ? null : <td className="fw-bold">{dash(mark.total)}</td>}
+                    <td>{score(mark.expectedMark ?? 100)}</td>
+                    <td>{score(isMidterm ? (mark.midtermScore ?? mark.caScore) : mark.caScore)}</td>
+                    {isMidterm ? null : <td>{score(mark.examScore)}</td>}
+                    {isMidterm ? null : <td className="fw-bold">{score(mark.total)}</td>}
                     <td className="fw-bold">{dash(mark.grade)}</td>
                     <td style={{ fontWeight: 700 }} title={mark.reason ? reasonLabel(mark.reason) : undefined}>{result}</td>
                   </tr>
@@ -270,10 +277,10 @@ export default function ReportCardView({ report }) {
             {marks.length ? (
               <tr className="report-overall-row">
                 <td className="left subject-name" colSpan="2">TOTAL</td>
-                <td className="fw-bold">{dash(summary.expectedTotalMarks)}</td>
-                <td className="fw-bold">{isMidterm ? dash(summary.totalMarks) : '-'}</td>
+                <td className="fw-bold">{score(summary.expectedTotalMarks)}</td>
+                <td className="fw-bold">{isMidterm ? score(summary.totalMarks) : '-'}</td>
                 {isMidterm ? null : <td className="fw-bold">-</td>}
-                {isMidterm ? null : <td className="fw-bold">{dash(summary.totalMarks)}</td>}
+                {isMidterm ? null : <td className="fw-bold">{score(summary.totalMarks)}</td>}
                 <td className="fw-bold">{dash(summary.grade)}</td>
                 <td className="fw-bold">{summary.passPercentage === null || summary.passPercentage === undefined ? '—' : `${summary.passPercentage}%`}</td>
               </tr>
@@ -299,7 +306,7 @@ export default function ReportCardView({ report }) {
               'Total marks',
               summary.totalMarks === null || summary.totalMarks === undefined
                 ? '—'
-                : `${summary.totalMarks} / ${summary.expectedTotalMarks ?? '—'}`
+                : `${score(summary.totalMarks)} / ${score(summary.expectedTotalMarks)}`
             ]
           ].map(([label, value], index) => (
             <div
