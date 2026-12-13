@@ -9,6 +9,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading, Pagination } from '../components/Feedback.jsx';
 import { REPORT_TYPES, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
 import { classPosition, levelLabel, percent, reportTypeLabel, termLabel } from '../utils/format.js';
+import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
 
 const MANAGERS = ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'];
 const DOWNLOADERS = ['SUPER_ADMIN', 'HEAD_TEACHER'];
@@ -359,9 +360,25 @@ export default function Reports() {
                       {report.termLabel || termLabel(report.term)}
                       <span className="text-muted-2"> · {report.year}</span>
                     </td>
-                    <td className="fw-650">{percent(report.average)}</td>
-                    <td className="fw-650">{report.grade || '—'}</td>
-                    <td className="fw-650">{classPosition(report.position, report.outOf)}</td>
+                    <td className="fw-650">
+                      {report.level === 'NURSERY'
+                        ? (() => {
+                            const band = resolveNurseryBand(report.band, report.average);
+                            return band.key ? (
+                              <span
+                                className="badge"
+                                style={{ backgroundColor: NURSERY_BAND_HEX[band.color], color: '#fff' }}
+                              >
+                                {band.label}
+                              </span>
+                            ) : (
+                              '-'
+                            );
+                          })()
+                        : percent(report.average)}
+                    </td>
+                    <td className="fw-650">{report.level === 'NURSERY' ? '-' : report.grade || '—'}</td>
+                    <td className="fw-650">{report.level === 'NURSERY' ? '-' : classPosition(report.position, report.outOf)}</td>
                     <td><StatusBadge status={report.status} /></td>
                     <td className="text-end">
                       <div className="d-inline-flex gap-1">

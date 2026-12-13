@@ -4,6 +4,7 @@ import {
   averageOf,
   effectiveScoreFor,
   gradeFor,
+  nurseryBandFor,
   ordinal,
   reportTypeLabel,
   scorePercent,
@@ -90,6 +91,7 @@ export function summariseMarks(marks, level, settings, type = 'TERM') {
     average,
     grade: gradeInfo.grade,
     remark: gradeInfo.remark,
+    band: level === 'NURSERY' ? nurseryBandFor(average) : null,
     aggregate,
     passMark,
     passedSubjects,
@@ -129,6 +131,7 @@ export function markRows(report, settings, type = 'TERM') {
         percent: pct,
         grade: gradeInfo.grade,
         remark: gradeInfo.remark,
+        band: level === 'NURSERY' ? nurseryBandFor(pct) : null,
         reason: mark.reason ?? null,
         points: gradeInfo.points,
         passed
@@ -222,6 +225,7 @@ async function annualRanking(campusId, classId, year, settings) {
         average: summary?.average ?? null,
         grade: summary?.grade ?? '-',
         remark: summary?.remark ?? null,
+        band: level === 'NURSERY' ? nurseryBandFor(summary?.average ?? null) : null,
         position: null,
         outOf: null
       };
@@ -236,6 +240,7 @@ async function annualRanking(campusId, classId, year, settings) {
       terms,
       overallAverage,
       overallGrade: gradeFor(overallAverage, level, settings).grade,
+      overallBand: level === 'NURSERY' ? nurseryBandFor(overallAverage) : null,
       subjectsAssessed: values.length,
       totalMarks: Math.round(values.reduce((acc, value) => acc + Number(value || 0), 0) * 10) / 10
     };
@@ -280,6 +285,7 @@ export async function annualDataFor(campusId, classId, year, settings, studentId
         average: summary?.average ?? null,
         grade: summary?.grade ?? '-',
         remark: summary?.remark ?? null,
+        band: level === 'NURSERY' ? nurseryBandFor(summary?.average ?? null) : null,
         position: null,
         outOf: null
       };
@@ -289,6 +295,7 @@ export async function annualDataFor(campusId, classId, year, settings, studentId
       terms,
       overallAverage: averageOf(values),
       overallGrade: gradeFor(averageOf(values), level, settings).grade,
+      overallBand: level === 'NURSERY' ? nurseryBandFor(averageOf(values)) : null,
       subjectsAssessed: values.length
     };
   }
@@ -315,6 +322,7 @@ export async function annualDataFor(campusId, classId, year, settings, studentId
     terms,
     overallAverage: row.overallAverage,
     overallGrade: row.overallGrade,
+    overallBand: row.overallBand || (level === 'NURSERY' ? nurseryBandFor(row.overallAverage) : null),
     overallPosition: ranking.positions.get(row.id) || null,
     overallOutOf: ranking.outOf
   };
@@ -354,6 +362,7 @@ export async function buildReportPayload(reportId, settings) {
       average: annual.overallAverage,
       grade: annual.overallGrade,
       remark: gradeFor(annual.overallAverage, level, settings).remark,
+      band: level === 'NURSERY' ? (annual.overallBand || nurseryBandFor(annual.overallAverage)) : null,
       aggregate: null,
       passMark: Number(settings?.passMark ?? 50),
       passedSubjects: null,
@@ -375,6 +384,7 @@ export async function buildReportPayload(reportId, settings) {
       average: computed.average,
       grade: computed.grade,
       remark: computed.remark,
+      band: level === 'NURSERY' ? computed.band : null,
       aggregate: computed.aggregate,
       passMark: computed.passMark,
       passedSubjects: computed.passedSubjects,

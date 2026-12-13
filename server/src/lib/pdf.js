@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
+import { nurseryBandFor } from './grading.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGO_PATH = path.resolve(__dirname, '../assets/logo.jpeg');
@@ -34,6 +35,15 @@ const LEVEL_TITLES = {
 };
 
 const ROW_HEIGHT = 17;
+
+/** Pre-primary colour bands: green = Excellent, orange = Very Good, red = Good. */
+const NURSERY_COLORS = {
+  green: '#1e8e3e',
+  orange: '#e08e0b',
+  red: '#c8102e',
+  muted: '#6b7280',
+  reasonBg: '#f3f4f6'
+};
 
 /** Rwandan grade colours: A/B green, C/D normal, E/S/F warning. */
 function gradeColor(grade) {
@@ -84,11 +94,14 @@ function drawSchoolHeader(doc, payload, settings) {
   // Center title box
   const boxY = 104;
   const boxH = 20;
-  const boxW = 260;
+  const boxW = 300;
   const boxX = PAGE.margin + (PAGE.contentWidth - boxW) / 2;
+  const titleText = payload.level === 'NURSERY'
+    ? 'STUDENT REPORT CARD: PRE-PRIMARY'
+    : 'STUDENT REPORT CARD: PRIMARY';
   doc.rect(boxX, boxY, boxW, boxH).lineWidth(1.2).stroke(COLORS.ink);
   doc.font('Helvetica-Bold').fontSize(10).fillColor(COLORS.ink)
-    .text('STUDENT REPORT CARD: PRIMARY', boxX, boxY + 5, { width: boxW, align: 'center', lineBreak: false });
+    .text(titleText, boxX, boxY + 5, { width: boxW, align: 'center', lineBreak: false });
 
   return boxY + boxH + 8;
 }
@@ -97,7 +110,8 @@ function studentPanel(doc, payload, y) {
   const yearStart = payload.year || new Date().getFullYear();
   const yearLabel = `${yearStart}/${Number(yearStart) + 1}`;
   const level = payload.level || '';
-  const levelText = ['NURSERY', 'LOWER_PRIMARY', 'UPPER_PRIMARY'].includes(level) ? 'PRIMARY' : (level || 'PRIMARY');
+  const sectionName = level === 'NURSERY' ? 'PRE-PRIMARY' : 'PRIMARY';
+  const levelText = ['NURSERY', 'LOWER_PRIMARY', 'UPPER_PRIMARY'].includes(level) ? sectionName : (level || sectionName);
   const rows = [
     ['Names:', payload.student?.fullName || payload.student?.name || '-', 'Academic Year:', yearLabel],
     [
@@ -106,7 +120,7 @@ function studentPanel(doc, payload, y) {
       'Level:',
       levelText
     ],
-    ['Class:', payload.className || payload.student?.className || '-', 'Combination:', 'PRIMARY']
+    ['Class:', payload.className || payload.student?.className || '-', 'Combination:', sectionName]
   ];
 
   const height = 60;
@@ -298,6 +312,97 @@ function subjectTable(doc, payload, startY) {
   return y;
 }
 
+function nurseryTable(doc, payload, startY) {
+  const columns = [
+    { label: 'No', width: 30, align: 'center' },
+    { label: 'SUBJECT', width: 300, align: 'left' },
+    { label: 'PERFORMANCE', width: 185.28, align: 'center' }
+  ];
+  const header = drawColumns(doc, columns, startY);
+  let y = header.y;
+  const marks = payload.marks || [];
+
+  marks.forEach((mark, index) => {
+    if (index % 2 === 1) doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill(COLORS.light);
+    doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.35).stroke(COLORS.line);
+
+    const reasonText = mark.reason
+      ? String(mark.reason).replace(/^OTHER:\s*/i, '').slice(0, 22).toUpperCase()
+      : '';
+    const band = mark.band || nurseryBandFor(mark.percent);
+    const hasBand = Boolean(band?.key);
+    const label = hasBand ? band.label.toUpperCase() : reasonText || 'NOT ASSESSED';
+    const bg = hasBand ? NURSERY_COLORS[band.color] || NURSERY_COLORS.muted : NURSERY_COLORS.reasonBg;
+    const color = hasBand ? COLORS.white : COLORS.muted;
+
+    cell(doc, index + 1, header.xs[0], y, columns[0].width, columns[0].align);
+    cell(doc, mark.subject || '-', header.xs[1], y, columns[1].width, columns[1].align, {
+      font: 'Helvetica-Bold'
+    });
+    drawHighlightedCell(doc, label, header.xs[2], y, columns[2].width, columns[2].align, bg, color);
+    y += ROW_HEIGHT;
+  });
+
+  if (!marks.length) {
+    doc.rect(PAGE.margin, y, PAGE.contentWidth, 26).lineWidth(0.35).stroke(COLORS.line);
+    doc.font('Helvetica-Oblique').fontSize(7.5).fillColor(COLORS.muted)
+      .text('No assessment scores recorded.', PAGE.margin, y + 8, {
+        width: PAGE.contentWidth,
+        align: 'center',
+        lineBreak: false
+      });
+    y += 26;
+  }
+  return y;
+}
+
+function nurseryAnnualTable(doc, payload, startY) {
+  const columns = [
+    { label: 'Term', width: 230, align: 'left' },
+    { label: 'PERFORMANCE', width: 285.28, align: 'center' }
+  ];
+  const header = drawColumns(doc, columns, startY);
+  let y = header.y;
+  const terms = payload.annual?.terms || [];
+
+  const drawBand = (band, percent) => {
+    const resolved = band || nurseryBandFor(percent);
+    const hasBand = Boolean(resolved?.key);
+    const text = hasBand ? resolved.label.toUpperCase() : 'NOT ASSESSED';
+    const bg = hasBand ? NURSERY_COLORS[resolved.color] || NURSERY_COLORS.muted : NURSERY_COLORS.reasonBg;
+    const color = hasBand ? COLORS.white : COLORS.muted;
+    drawHighlightedCell(doc, text, header.xs[1], y, columns[1].width, columns[1].align, bg, color);
+  };
+
+  terms.forEach((term, index) => {
+    if (index % 2 === 1) doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill(COLORS.light);
+    doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.35).stroke(COLORS.line);
+    cell(doc, term.label || term.term || '-', header.xs[0], y, columns[0].width, columns[0].align, {
+      font: 'Helvetica-Bold'
+    });
+    drawBand(term.band, term.average);
+    y += ROW_HEIGHT;
+  });
+
+  if (!terms.length) {
+    doc.rect(PAGE.margin, y, PAGE.contentWidth, 26).lineWidth(0.35).stroke(COLORS.line);
+    doc.font('Helvetica-Oblique').fontSize(7.5).fillColor(COLORS.muted)
+      .text('No term results recorded for this academic year.', PAGE.margin, y + 8, {
+        width: PAGE.contentWidth,
+        align: 'center',
+        lineBreak: false
+      });
+    y += 26;
+  }
+
+  // Overall performance row.
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill('#d9d9d9');
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.5).stroke(COLORS.ink);
+  cell(doc, 'OVERALL', header.xs[0], y, columns[0].width, columns[0].align, { font: 'Helvetica-Bold' });
+  drawBand(payload.annual?.overallBand, payload.annual?.overallAverage);
+  return y + ROW_HEIGHT;
+}
+
 function annualTable(doc, payload, startY) {
   const columns = [
     { label: 'Term', width: 170, align: 'left' },
@@ -389,20 +494,48 @@ function footer(doc, payload) {
       align: 'center',
       lineBreak: false
     });
-  doc.font('Helvetica').fontSize(6.5).fillColor(COLORS.muted)
-    .text('EU: End of Unit Assessment (Coursework)  |  ET: End of Term Assessment (Exam)  |  TOT: Total  |  GR: Letter grade  |  MAX: Maximum', PAGE.margin, y + 14, {
-      width: PAGE.contentWidth,
-      align: 'center',
-      lineBreak: false
+  if (payload.level === 'NURSERY') {
+    const items = [
+      ['Excellent', 'green'],
+      ['Very Good', 'orange'],
+      ['Good', 'red']
+    ];
+    const size = 6.5;
+    const square = 6;
+    const gap = 16;
+    doc.font('Helvetica').fontSize(size);
+    const widths = items.map(([label]) => square + 3 + doc.widthOfString(label));
+    const totalWidth = widths.reduce((sum, value) => sum + value, 0) + gap * (items.length - 1);
+    let x = PAGE.margin + (PAGE.contentWidth - totalWidth) / 2;
+    const legendY = y + 12;
+    items.forEach(([label, color], index) => {
+      doc.rect(x, legendY, square, square).fill(NURSERY_COLORS[color]);
+      doc.fillColor(COLORS.muted).fontSize(size)
+        .text(label, x + square + 3, legendY - 0.5, { lineBreak: false });
+      x += widths[index] + gap;
     });
+  } else {
+    doc.font('Helvetica').fontSize(6.5).fillColor(COLORS.muted)
+      .text('EU: End of Unit Assessment (Coursework)  |  ET: End of Term Assessment (Exam)  |  TOT: Total  |  GR: Letter grade  |  MAX: Maximum', PAGE.margin, y + 14, {
+        width: PAGE.contentWidth,
+        align: 'center',
+        lineBreak: false
+      });
+  }
 }
 
 function drawReportPage(doc, payload, settings) {
   const afterHeader = drawSchoolHeader(doc, payload, settings);
   const infoBottom = studentPanel(doc, payload, afterHeader);
   const tableY = infoBottom + 8;
-  if (payload.type === 'ANNUAL') annualTable(doc, payload, tableY);
-  else subjectTable(doc, payload, tableY);
+  if (payload.type === 'ANNUAL') {
+    if (payload.level === 'NURSERY') nurseryAnnualTable(doc, payload, tableY);
+    else annualTable(doc, payload, tableY);
+  } else if (payload.level === 'NURSERY') {
+    nurseryTable(doc, payload, tableY);
+  } else {
+    subjectTable(doc, payload, tableY);
+  }
   signatures(doc, payload, settings);
   footer(doc, payload);
 }

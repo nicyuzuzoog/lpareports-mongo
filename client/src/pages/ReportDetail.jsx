@@ -23,6 +23,7 @@ import {
   reasonLabel,
   splitReason
 } from '../utils/reasons.js';
+import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
 
 const numberOrNull = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 
@@ -196,6 +197,11 @@ export default function ReportDetail() {
   if (!report) return null;
 
   const isAnnual = report.type === 'ANNUAL';
+  const isNursery = report.level === 'NURSERY';
+  const nurseryBand = resolveNurseryBand(
+    isAnnual ? report.annual?.overallBand : report.summary?.band,
+    isAnnual ? report.annual?.overallAverage : report.summary?.average
+  );
   const typeName = report.typeLabel || reportTypeLabel(report.type);
   const session = report.termLabel || termLabel(report.term);
   const average = isAnnual ? report.annual?.overallAverage : report.summary?.average;
@@ -212,6 +218,11 @@ export default function ReportDetail() {
       mark.caMax ?? 100,
       mark.examMax ?? 100
     );
+  const previewBand = (mark) => {
+    const total = previewTotal(mark);
+    if (total === null) return resolveNurseryBand(null, null);
+    return resolveNurseryBand(null, computePreviewPercent(total, mark.caMax ?? 100, mark.examMax ?? 100));
+  };
 
   return (
     <>
@@ -303,13 +314,30 @@ export default function ReportDetail() {
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3 report-actions">
         <StatusBadge status={report.status} />
         <span className="term-pill"><i className="bi bi-file-earmark-text" /> {typeName} report</span>
-        <span className="term-pill">
-          <i className="bi bi-graph-up" />{' '}
-          {totalMarks !== null && totalMarks !== undefined && expectedTotalMarks
-            ? `Total ${totalMarks}/${expectedTotalMarks}`
-            : `Average ${percent(average)}`}
-        </span>
-        {position ? (
+        {isNursery ? (
+          <span
+            className="term-pill"
+            style={
+              nurseryBand.key
+                ? {
+                    backgroundColor: NURSERY_BAND_HEX[nurseryBand.color],
+                    color: '#fff',
+                    borderColor: NURSERY_BAND_HEX[nurseryBand.color]
+                  }
+                : undefined
+            }
+          >
+            <i className="bi bi-palette" /> {nurseryBand.key ? nurseryBand.label : 'Not assessed'}
+          </span>
+        ) : (
+          <span className="term-pill">
+            <i className="bi bi-graph-up" />{' '}
+            {totalMarks !== null && totalMarks !== undefined && expectedTotalMarks
+              ? `Total ${totalMarks}/${expectedTotalMarks}`
+              : `Average ${percent(average)}`}
+          </span>
+        )}
+        {!isNursery && position ? (
           <span className="term-pill">
             <i className="bi bi-trophy" /> Position {classPosition(position, outOf)}
           </span>
@@ -349,7 +377,7 @@ export default function ReportDetail() {
                   <th style={{ width: 100 }}>Exam</th>
                   <th style={{ width: 175 }}>Reason if no marks</th>
                   <th style={{ width: 80 }}>Total</th>
-                  <th style={{ width: 70 }}>Grade</th>
+                  <th style={{ width: 90 }}>{isNursery ? 'Performance' : 'Grade'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -434,7 +462,23 @@ export default function ReportDetail() {
                       ) : null}
                     </td>
                     <td className="total-cell">{previewTotal(mark) ?? '—'}</td>
-                    <td className="fw-650">{mark.grade}</td>
+                    <td className="fw-650">
+                      {isNursery
+                        ? (() => {
+                            const band = previewBand(mark);
+                            return band.key ? (
+                              <span
+                                className="badge"
+                                style={{ backgroundColor: NURSERY_BAND_HEX[band.color], color: '#fff' }}
+                              >
+                                {band.label}
+                              </span>
+                            ) : (
+                              '—'
+                            );
+                          })()
+                        : mark.grade}
+                    </td>
                   </tr>
                 ))}
               </tbody>

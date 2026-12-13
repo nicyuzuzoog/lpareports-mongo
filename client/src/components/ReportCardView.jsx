@@ -1,5 +1,6 @@
 import logo from '../assets/logo.jpeg';
 import { classPosition, levelLabel, reportTypeLabel, termLabel } from '../utils/format.js';
+import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
 import { reasonLabel } from '../utils/reasons.js';
 
 const dash = (value) => (value === null || value === undefined || value === '' ? '—' : value);
@@ -19,6 +20,8 @@ export default function ReportCardView({ report }) {
   const type = report.type || 'TERM';
   const isAnnual = type === 'ANNUAL';
   const isMidterm = type === 'MIDTERM';
+  const isNursery = report.level === 'NURSERY';
+  const sectionName = isNursery ? 'PRE-PRIMARY' : 'PRIMARY';
   const typeName = report.typeLabel || reportTypeLabel(type);
   const session = report.termLabel || termLabel(report.term);
   const title = isAnnual
@@ -56,7 +59,7 @@ export default function ReportCardView({ report }) {
 
       <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 10px' }}>
         <div style={{ border: '1.5px solid #111', padding: '4px 18px', fontWeight: 700, fontSize: 13 }}>
-          STUDENT REPORT CARD: PRIMARY
+          STUDENT REPORT CARD: {sectionName}
         </div>
       </div>
 
@@ -75,7 +78,7 @@ export default function ReportCardView({ report }) {
         </div>
         <div className="report-info-row">
           <span className="label">Level</span>
-          <span className="value">PRIMARY</span>
+          <span className="value">{sectionName}</span>
         </div>
         <div className="report-info-row">
           <span className="label">Class</span>
@@ -83,11 +86,107 @@ export default function ReportCardView({ report }) {
         </div>
         <div className="report-info-row">
           <span className="label">Combination</span>
-          <span className="value">PRIMARY</span>
+          <span className="value">{sectionName}</span>
         </div>
       </section>
 
-      {isAnnual ? (
+      {isNursery ? (
+        isAnnual ? (
+          <table className="report-table report-annual-table">
+            <thead>
+              <tr>
+                <th className="left" style={{ width: '45%' }}>Term</th>
+                <th style={{ width: '55%' }}>Performance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {annualTerms.length ? (
+                annualTerms.map((term, index) => {
+                  const band = resolveNurseryBand(term.band, term.average);
+                  return (
+                    <tr key={term.term || term.label || index}>
+                      <td className="left subject-name">
+                        {term.label || term.termLabel || termLabel(term.term) || term.term || '-'}
+                      </td>
+                      <td
+                        style={
+                          band.key
+                            ? { backgroundColor: NURSERY_BAND_HEX[band.color], color: '#fff', fontWeight: 700 }
+                            : { color: '#6b7280' }
+                        }
+                      >
+                        {band.key ? band.label : 'Not assessed'}
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan="2" className="empty">
+                    No term results recorded for this academic year.
+                  </td>
+                </tr>
+              )}
+              <tr className="report-overall-row">
+                <td className="left subject-name">Overall</td>
+                {(() => {
+                  const band = resolveNurseryBand(annual.overallBand, annual.overallAverage);
+                  return (
+                    <td
+                      style={
+                        band.key
+                          ? { backgroundColor: NURSERY_BAND_HEX[band.color], color: '#fff', fontWeight: 700 }
+                          : { color: '#6b7280' }
+                      }
+                    >
+                      {band.key ? band.label : 'Not assessed'}
+                    </td>
+                  );
+                })()}
+              </tr>
+            </tbody>
+          </table>
+        ) : (
+          <table className="report-table">
+            <thead>
+              <tr>
+                <th style={{ width: '6%' }}>No</th>
+                <th className="left" style={{ width: '62%' }}>SUBJECT</th>
+                <th style={{ width: '32%' }}>PERFORMANCE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {marks.length ? (
+                marks.map((mark, index) => {
+                  const band = resolveNurseryBand(mark.band, mark.percent);
+                  return (
+                    <tr key={mark.subjectId || mark.subject || index}>
+                      <td>{index + 1}</td>
+                      <td className="left subject-name">{mark.subject || '-'}</td>
+                      <td
+                        style={
+                          band.key
+                            ? { backgroundColor: NURSERY_BAND_HEX[band.color], color: '#fff', fontWeight: 700 }
+                            : { color: '#6b7280' }
+                        }
+                        title={mark.reason ? reasonLabel(mark.reason) : undefined}
+                      >
+                        {band.key ? band.label : reasonLabel(mark.reason) || 'Not assessed'}
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan="3" className="empty">
+                    No assessment scores recorded.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )
+      ) : isAnnual ? (
         <table className="report-table report-annual-table">
           <thead>
             <tr>
@@ -199,7 +298,30 @@ export default function ReportCardView({ report }) {
       </div>
 
       <div className="report-foot" style={{ flexDirection: 'column', gap: 2, alignItems: 'center' }}>
-        <span>EU: End of Unit Assessment (Coursework) | ET: End of Term Assessment (Exam) | TOT: Total | GR: Letter grade | MAX: Maximum</span>
+        {isNursery ? (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 18 }}>
+            {[
+              ['Excellent', 'green'],
+              ['Very Good', 'orange'],
+              ['Good', 'red']
+            ].map(([label, color]) => (
+              <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span
+                  style={{
+                    display: 'inline-block',
+                    width: 10,
+                    height: 10,
+                    borderRadius: 2,
+                    backgroundColor: NURSERY_BAND_HEX[color]
+                  }}
+                />
+                {label}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span>EU: End of Unit Assessment (Coursework) | ET: End of Term Assessment (Exam) | TOT: Total | GR: Letter grade | MAX: Maximum</span>
+        )}
         <span>Generated {new Date().toISOString().slice(0, 16).replace('T', ' ')}</span>
       </div>
     </div>

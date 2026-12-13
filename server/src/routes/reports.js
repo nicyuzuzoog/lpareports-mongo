@@ -390,6 +390,7 @@ router.get(
         status: card.status,
         average: summary.average,
         grade: summary.grade,
+        band: summary.band,
         subjectsAssessed: summary.subjectsAssessed,
         position: ranking.positions.get(card.id) || null,
         outOf: ranking.outOf,

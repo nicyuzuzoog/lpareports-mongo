@@ -193,6 +193,27 @@ export function competencyFor(score) {
   return 'Needs support';
 }
 
+/**
+ * Pre-primary / Nursery reports do not show numeric marks or positions.
+ * Entered scores are converted into three colour bands:
+ * green = Excellent, orange = Very Good, red = Good.
+ */
+export const NURSERY_BAND_META = {
+  EXCELLENT: { key: 'EXCELLENT', label: 'Excellent', color: 'green', hex: '#1e8e3e' },
+  VERY_GOOD: { key: 'VERY_GOOD', label: 'Very Good', color: 'orange', hex: '#e08e0b' },
+  GOOD: { key: 'GOOD', label: 'Good', color: 'red', hex: '#c8102e' }
+};
+
+export function nurseryBandFor(percent) {
+  if (percent === null || percent === undefined || percent === '' || Number.isNaN(Number(percent))) {
+    return { key: null, label: 'Not assessed', color: 'muted', hex: '#6b7280' };
+  }
+  const value = Number(percent);
+  if (value >= 70) return { ...NURSERY_BAND_META.EXCELLENT };
+  if (value >= 65) return { ...NURSERY_BAND_META.VERY_GOOD };
+  return { ...NURSERY_BAND_META.GOOD };
+}
+
 export function averageOf(values) {
   const numbers = values.map(Number).filter((n) => !Number.isNaN(n));
   if (!numbers.length) return null;
