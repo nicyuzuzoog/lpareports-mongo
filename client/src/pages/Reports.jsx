@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
+import BulkApproveModal from '../components/BulkApproveModal.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading, Pagination } from '../components/Feedback.jsx';
 import { REPORT_TYPES, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
@@ -33,6 +34,7 @@ export default function Reports() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [approveOpen, setApproveOpen] = useState(false);
   const [missingOpen, setMissingOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(null);
@@ -256,6 +258,12 @@ export default function Reports() {
           <button type="button" className="btn btn-outline-brand" onClick={loadMissing} disabled={missingLoading}>
             {missingLoading ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-list-check me-2" />}
             Missing results
+          </button>
+        ) : null}
+        {canGenerate ? (
+          <button type="button" className="btn btn-accent" onClick={() => setApproveOpen(true)}>
+            <i className="bi bi-patch-check-fill me-2" />
+            Approve class
           </button>
         ) : null}
         {canGenerate ? (
@@ -704,6 +712,21 @@ export default function Reports() {
             </div>
           </form>
         </Modal>
+      ) : null}
+
+      {canGenerate && approveOpen ? (
+        <BulkApproveModal
+          show
+          onClose={() => setApproveOpen(false)}
+          classes={classes}
+          defaults={{
+            classId: filters.classId,
+            type: filters.type || 'TERM',
+            term: filters.term || 'TERM3',
+            year: filters.year
+          }}
+          onDone={load}
+        />
       ) : null}
 
       <Modal

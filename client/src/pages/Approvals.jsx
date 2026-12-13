@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import BulkApproveModal from '../components/BulkApproveModal.jsx';
 import { EmptyState, ErrorAlert, Loading, Pagination } from '../components/Feedback.jsx';
 import { REPORT_TYPES, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
 import { classPosition, percent, reportTypeLabel, termLabel } from '../utils/format.js';
@@ -26,6 +27,7 @@ export default function Approvals() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   useEffect(() => {
     api.get('/classes').then((res) => setClasses(res.classes)).catch(() => {});
@@ -96,6 +98,12 @@ export default function Approvals() {
         title="Report approvals"
         subtitle="Verify submitted scores and approve reports for issue. Generated reports are locked until the Head Teacher or Super Admin rejects them back to draft."
       >
+        {canReject ? (
+          <button type="button" className="btn btn-accent" onClick={() => setBulkOpen(true)}>
+            <i className="bi bi-patch-check-fill me-2" />
+            Approve class
+          </button>
+        ) : null}
         <Link to="/reports" className="btn btn-outline-brand">
           <i className="bi bi-file-earmark-text me-2" />
           All report cards
@@ -257,6 +265,21 @@ export default function Approvals() {
           </div>
         ) : null}
       </div>
+
+      {canReject && bulkOpen ? (
+        <BulkApproveModal
+          show
+          onClose={() => setBulkOpen(false)}
+          classes={classes}
+          defaults={{
+            classId: filters.classId,
+            type: filters.type || 'TERM',
+            term: filters.term || 'TERM3',
+            year: filters.year
+          }}
+          onDone={load}
+        />
+      ) : null}
     </>
   );
 }

@@ -1046,6 +1046,120 @@ router.post(
 );
 
 router.post(
+  '/bulk-approve',
+  asyncHandler(async (req, res) => {
+    assertNotDosWrite(req.user);
+    if (!canApprove(req.user)) {
+      throw new HttpError(403, 'Only the Head Teacher or Super Admin can approve reports.');
+    }
+    const data = z
+      .object({
+        classId: z.string().min(1),
+        term: z.enum(['TERM1', 'TERM2', 'TERM3']).optional(),
+        year: z.number().int().min(2000).max(2100),
+        type: reportTypeSchema.default('TERM')
+      })
+      .refine((value) => value.type === 'ANNUAL' || Boolean(value.term), {
+        message: 'Term is required for this report type.',
+        path: ['term']
+      })
+      .parse(req.body);
+
+    const campusId = req.user.campusId;
+    await assertClassAccess(req.user, data.classId);
+    const schoolClass = await prisma.schoolClass.findFirst({
+      where: { id: data.classId, campusId }
+    });
+    if (!schoolClass) throw notFound('Class not found.');
+
+    const term = data.type === 'ANNUAL' ? 'ANNUAL' : data.term;
+    const settings = await getSettings(campusId);
+    const cards = await prisma.reportCard.findMany({
+      where: { campusId, classId: data.classId, term, year: data.year },
+      include: {
+        class: true,
+        marks: { where: { campusId }, include: { subject: true } }
+      }
+    });
+    const matching = cards.filter((card) => cardType(card) === data.type);
+    if (!matching.length) {
+      throw new HttpError(404, 'No report cards found for the selected class.');
+    }
+
+    // ANNUAL cards have no marks of their own; count the marks on the three
+    // term cards so a year with results can still be approved in one go.
+    let annualAssessed = null;
+    if (data.type === 'ANNUAL') {
+      const termCards = await prisma.reportCard.findMany({
+        where: {
+          campusId,
+          classId: data.classId,
+          year: data.year,
+          term: { in: ['TERM1', 'TERM2', 'TERM3'] }
+        },
+        include: { marks: { where: { campusId }, include: { subject: true } } }
+      });
+      annualAssessed = new Map();
+      for (const card of termCards.filter((item) => !item.type || item.type === 'TERM')) {
+        const count = summariseMarks(card.marks, schoolClass.level, settings, 'TERM').subjectsAssessed;
+        annualAssessed.set(card.studentId, (annualAssessed.get(card.studentId) || 0) + count);
+      }
+    }
+
+    const now = new Date();
+    let approved = 0;
+    let skipped = 0;
+    for (const card of matching) {
+      if (card.status === 'APPROVED') {
+        skipped += 1;
+        continue;
+      }
+      const assessed = data.type === 'ANNUAL'
+        ? annualAssessed.get(card.studentId) || 0
+        : summariseMarks(card.marks, schoolClass.level, settings, data.type).subjectsAssessed;
+      if (!assessed) {
+        skipped += 1;
+        continue;
+      }
+      await prisma.reportCard.update({
+        where: { id: card.id, campusId },
+        data: {
+          campusId,
+          status: 'APPROVED',
+          approvedById: req.user.id,
+          approvedAt: now
+        }
+      });
+      approved += 1;
+    }
+
+    await writeAudit(req, {
+      action: 'APPROVE',
+      entity: 'ReportCard',
+      entityId: `${data.classId}:${term}:${data.year}:${data.type}`,
+      description: `Bulk approved ${approved} ${data.type} report card(s) for ${schoolClass.name}, ${term} ${data.year}; ${skipped} skipped.`,
+      after: {
+        campusId,
+        classId: data.classId,
+        term,
+        year: data.year,
+        type: data.type,
+        matched: matching.length,
+        approved,
+        skipped
+      }
+    });
+
+    res.json({
+      message: `${approved} report card(s) approved.${skipped ? ` ${skipped} skipped (already approved or no scores).` : ''}`,
+      approved,
+      skipped,
+      matched: matching.length
+    });
+  })
+);
+
+router.post(
   '/bulk-reject',
   asyncHandler(async (req, res) => {
     assertNotDosWrite(req.user);
