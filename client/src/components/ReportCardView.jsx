@@ -282,6 +282,40 @@ export default function ReportCardView({ report }) {
         </table>
       )}
 
+      {!isNursery && !isAnnual ? (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            border: '1px solid #111',
+            borderTop: 0,
+            textAlign: 'center'
+          }}
+        >
+          {[
+            ['Average', percent(summary.average)],
+            ['Position', classPosition(summary.position, summary.outOf)],
+            [
+              'Total marks',
+              summary.totalMarks === null || summary.totalMarks === undefined
+                ? '—'
+                : `${summary.totalMarks} / ${summary.expectedTotalMarks ?? '—'}`
+            ]
+          ].map(([label, value], index) => (
+            <div
+              key={label}
+              style={{
+                padding: '5px 6px',
+                borderLeft: index === 0 ? 'none' : '1px solid #111'
+              }}
+            >
+              <div style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.4 }}>{label}</div>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>{value}</div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <div className="report-signatures">
         <div className="report-signature">
           <div className="line">

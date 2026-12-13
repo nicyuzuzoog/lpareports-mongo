@@ -64,7 +64,7 @@ function drawSchoolHeader(doc, payload, settings) {
   const schoolName = school.campusName || school.name || settings?.schoolName || 'LIGHT PEACE ACADEMY';
   const address = school.address || school.campusLocation || '';
   const district = settings?.district || school.district || '';
-  const schoolCode = settings?.schoolCode || '';
+  const schoolCode = settings?.schoolCode || school.schoolCode || '';
   const phone = school.phone || settings?.schoolPhone || '-';
   const email = school.email || settings?.schoolEmail || '-';
   let logoDrawn = false;
@@ -256,20 +256,10 @@ function subjectTable(doc, payload, startY) {
 
     values.forEach((value, columnIndex) => {
       const column = columns[columnIndex];
-      const isMarks = isMidterm ? columnIndex === 3 : [3, 4, 5].includes(columnIndex);
-      const isGrade = isMidterm ? columnIndex === 4 : columnIndex === 6;
       const isResult = columnIndex === values.length - 1;
 
       if (isResult) {
         drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, resultBg, resultColor);
-        return;
-      }
-      if (isMarks && value !== '-') {
-        drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#f7f7f7', COLORS.ink);
-        return;
-      }
-      if (isGrade) {
-        drawHighlightedCell(doc, value, header.xs[columnIndex], y, column.width, column.align, '#efefef', COLORS.ink);
         return;
       }
 
@@ -291,7 +281,8 @@ function subjectTable(doc, payload, startY) {
   totalsRow.forEach((value, columnIndex) => {
     const column = columns[columnIndex];
     if (columnIndex === 1) return;
-    cell(doc, value, header.xs[columnIndex], y, column.width, column.align, {
+    const width = columnIndex === 0 ? columns[0].width + columns[1].width : column.width;
+    cell(doc, value, header.xs[columnIndex], y, width, column.align, {
       font: 'Helvetica-Bold',
       color: COLORS.ink
     });
@@ -310,6 +301,44 @@ function subjectTable(doc, payload, startY) {
     y += 26;
   }
   return y;
+}
+
+/**
+ * Average, class position, total marks and pass rate for primary term and
+ * mid-term cards. These numbers were being dropped from the PDF even though
+ * the web report and the API summary still calculate them.
+ */
+function primarySummary(doc, payload, y) {
+  const summary = payload.summary || {};
+  const dash = (value, suffix = '') =>
+    value === null || value === undefined || value === '' ? '-' : `${value}${suffix}`;
+  const cells = [
+    ['AVERAGE', dash(summary.average, '%')],
+    ['POSITION', summary.position ? `${summary.position} / ${summary.outOf ?? '-'}` : '- / -'],
+    [
+      'TOTAL MARKS',
+      summary.totalMarks === null || summary.totalMarks === undefined
+        ? '-'
+        : `${summary.totalMarks} / ${summary.expectedTotalMarks ?? '-'}`
+    ],
+    ['PASS RATE', dash(summary.passPercentage, '%')]
+  ];
+
+  const height = 42;
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, height).fill('#eef3f8');
+  doc.rect(PAGE.margin, y, 3, height).fill(COLORS.navy);
+  const cellWidth = PAGE.contentWidth / cells.length;
+  cells.forEach(([label, value], index) => {
+    const x = PAGE.margin + index * cellWidth;
+    if (index > 0) {
+      doc.moveTo(x, y + 6).lineTo(x, y + height - 6).lineWidth(0.4).stroke('#c9d6e3');
+    }
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor(COLORS.muted)
+      .text(label, x + 4, y + 8, { width: cellWidth - 8, align: 'center', lineBreak: false });
+    doc.font('Helvetica-Bold').fontSize(13).fillColor(COLORS.ink)
+      .text(String(value), x + 4, y + 20, { width: cellWidth - 8, align: 'center', lineBreak: false });
+  });
+  return y + height;
 }
 
 function nurseryTable(doc, payload, startY) {
@@ -534,7 +563,8 @@ function drawReportPage(doc, payload, settings) {
   } else if (payload.level === 'NURSERY') {
     nurseryTable(doc, payload, tableY);
   } else {
-    subjectTable(doc, payload, tableY);
+    const tableEnd = subjectTable(doc, payload, tableY);
+    primarySummary(doc, payload, tableEnd + 10);
   }
   signatures(doc, payload, settings);
   footer(doc, payload);
