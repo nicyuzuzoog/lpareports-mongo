@@ -15,6 +15,20 @@ import {
 
 const TERMS = ['TERM1', 'TERM2', 'TERM3'];
 
+/**
+ * Marks whose subject is offered at the card's class level. Older cards can
+ * still hold marks for a subject that has since moved to another level; those
+ * rows used to leak into reports as blank lines (e.g. an upper-primary subject
+ * on a P.3 card). Subjects without levels (legacy records) are always kept.
+ */
+function marksForLevel(marks, level) {
+  if (!level) return marks || [];
+  return (marks || []).filter((mark) => {
+    const levels = mark?.subject?.levels;
+    return !Array.isArray(levels) || levels.length === 0 || levels.includes(level);
+  });
+}
+
 /** Marks that actually have a score for the requested report type. */
 function assessedMarks(marks, type) {
   return (marks || [])
@@ -56,7 +70,7 @@ function totalForMark(mark, type = 'TERM', level = 'LOWER_PRIMARY') {
 }
 
 export function summariseMarks(marks, level, settings, type = 'TERM') {
-  const assessed = (marks || [])
+  const assessed = marksForLevel(marks, level)
     .map((mark) => {
       const raw = totalForMark(mark, type, level);
       const pct = markPercent(mark, type, level);
@@ -103,8 +117,7 @@ export function summariseMarks(marks, level, settings, type = 'TERM') {
 export function markRows(report, settings, type = 'TERM') {
   const level = report.class?.level || 'LOWER_PRIMARY';
   const passMark = Number(settings?.passMark ?? 50);
-  return (report.marks || [])
-    .slice()
+  return marksForLevel(report.marks, level)
     .sort(
       (a, b) =>
         (a.subject?.position ?? 0) - (b.subject?.position ?? 0) ||
@@ -167,7 +180,7 @@ export async function positionsFor(campusId, classId, term, year, settings, type
     // Type is filtered below so legacy cards without a type still rank as TERM.
     where: { campusId: campusKey, classId, term, year },
     include: {
-      marks: true,
+      marks: { include: { subject: true } },
       class: true,
       student: { select: { id: true, code: true } }
     }
@@ -202,7 +215,7 @@ async function annualRanking(campusId, classId, year, settings) {
     }),
     prisma.reportCard.findMany({
       where: { campusId, classId, year, term: { in: TERMS } },
-      include: { marks: true, class: true }
+      include: { marks: { include: { subject: true } }, class: true }
     })
   ]);
 
@@ -271,7 +284,7 @@ export async function annualDataFor(campusId, classId, year, settings, studentId
     // the same term data directly from this student's TERM cards.
     const termCards = await prisma.reportCard.findMany({
       where: { campusId, classId, year, term: { in: TERMS }, studentId },
-      include: { marks: true }
+      include: { marks: { include: { subject: true } } }
     });
     const byTerm = new Map(
       termCards.filter((card) => !card.type || card.type === 'TERM').map((card) => [card.term, card])

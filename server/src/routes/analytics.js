@@ -84,7 +84,13 @@ router.get(
     const [allCards, pending, approved, teachers] = await Promise.all([
       prisma.reportCard.findMany({
         where: { classId: { in: classIds }, campusId: req.user.campusId, year },
-        include: { marks: { where: { campusId: req.user.campusId } }, class: true }
+        include: {
+          marks: {
+            where: { campusId: req.user.campusId },
+            include: { subject: true }
+          },
+          class: true
+        }
       }),
       prisma.reportCard.count({
         where: {

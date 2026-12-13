@@ -535,7 +535,9 @@ function signatures(doc, payload, settings) {
 }
 
 function footer(doc, payload) {
-  const y = PAGE.height - 58;
+  // Keep the legend inside the printable area. At PAGE.height - 58 the legend
+  // line crossed PDFKit's bottom margin and silently created a second page.
+  const y = PAGE.height - 72;
   doc.moveTo(PAGE.margin, y).lineTo(PAGE.margin + PAGE.contentWidth, y)
     .lineWidth(0.4).stroke(COLORS.line);
   const now = new Date();

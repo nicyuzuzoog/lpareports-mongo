@@ -335,7 +335,10 @@ router.get(
       include: {
         student: true,
         class: true,
-        marks: { where: { campusId: req.user.campusId } }
+        marks: {
+          where: { campusId: req.user.campusId },
+          include: { subject: true }
+        }
       },
       orderBy: [{ year: 'desc' }, { term: 'desc' }, { student: { lastName: 'asc' } }]
     });
@@ -558,7 +561,7 @@ router.post(
       include: {
         class: true,
         student: true,
-        marks: { where: { campusId } }
+        marks: { where: { campusId }, include: { subject: true } }
       }
     });
     const groupCards = allCards.filter((card) => cardType(card) === data.type);

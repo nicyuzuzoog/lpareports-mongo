@@ -115,7 +115,7 @@ router.get(
           where: { campusId: req.user.campusId },
           include: {
             class: true,
-            marks: { where: { campusId: req.user.campusId } }
+            marks: { where: { campusId: req.user.campusId }, include: { subject: true } }
           },
           orderBy: [{ year: 'desc' }, { term: 'desc' }]
         }

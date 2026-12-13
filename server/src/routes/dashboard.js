@@ -36,7 +36,10 @@ router.get(
         include: {
           student: true,
           class: true,
-          marks: { where: { campusId: req.user.campusId } }
+          marks: {
+            where: { campusId: req.user.campusId },
+            include: { subject: true }
+          }
         },
         orderBy: { updatedAt: 'desc' }
       }),
