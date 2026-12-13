@@ -103,6 +103,9 @@ const SubjectSchema = makeSchema(
     examMax: { type: Number, default: 100, min: 1 },
     levelMaxes: { type: Object, default: {} },
     position: { type: Number, default: 0 },
+    // Core subjects are listed before non-core subjects on report cards.
+    // Legacy documents without the field are treated as core.
+    isCore: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true }
   },
   { timestamps: true }

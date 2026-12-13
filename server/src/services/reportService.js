@@ -118,11 +118,16 @@ export function markRows(report, settings, type = 'TERM') {
   const level = report.class?.level || 'LOWER_PRIMARY';
   const passMark = Number(settings?.passMark ?? 50);
   return marksForLevel(report.marks, level)
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      // Core subjects first; legacy subjects without the flag are core.
+      const coreA = a.subject?.isCore === false ? 1 : 0;
+      const coreB = b.subject?.isCore === false ? 1 : 0;
+      return (
+        coreA - coreB ||
         (a.subject?.position ?? 0) - (b.subject?.position ?? 0) ||
         String(a.subject?.name || '').localeCompare(String(b.subject?.name || ''))
-    )
+      );
+    })
     .map((mark, index) => {
       const raw = totalForMark(mark, type, level);
       const pct = markPercent(mark, type, level);
@@ -355,6 +360,9 @@ export async function buildReportPayload(reportId, settings) {
 
   const campus = CAMPUSES[report.campusId] || CAMPUSES.MAIN;
   const campusId = report.campusId || campus.id;
+  // The campus settings hold the printable school name (for example
+  // "LIGHT PEACE ACADEMY" and "LIGHT PEACE ACADEMY RULINDO").
+  const schoolName = settings?.schoolName || campus.name;
   const level = report.class?.level || 'LOWER_PRIMARY';
   const type = report.type || 'TERM';
   const marks = markRows(report, settings, type);
@@ -432,9 +440,9 @@ export async function buildReportPayload(reportId, settings) {
     summary,
     ...(annual ? { annual } : {}),
     school: {
-      name: campus.name,
+      name: schoolName,
       campusId: campus.id,
-      campusName: campus.name,
+      campusName: schoolName,
       campusShort: campus.short,
       campusLocation: campus.location,
       motto: settings.schoolMotto,

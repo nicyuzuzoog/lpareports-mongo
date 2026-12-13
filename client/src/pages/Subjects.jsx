@@ -13,6 +13,7 @@ const EMPTY_FORM = {
   levels: ['LOWER_PRIMARY'],
   levelMaxes: { LOWER_PRIMARY: { caMax: 100, examMax: 100 } },
   position: 0,
+  isCore: true,
   isActive: true
 };
 
@@ -66,6 +67,7 @@ export default function Subjects() {
       levels: subject.levels || [],
       levelMaxes,
       position: subject.position ?? 0,
+      isCore: subject.isCore !== false,
       isActive: subject.isActive
     });
     setFormOpen(true);
@@ -126,6 +128,7 @@ export default function Subjects() {
         caMax: firstMax.caMax,
         examMax: firstMax.examMax,
         position: Number(form.position) || 0,
+        isCore: form.isCore,
         isActive: form.isActive
       };
       if (editing) {
@@ -219,6 +222,7 @@ export default function Subjects() {
                   <th style={{ width: 60 }}>Order</th>
                   <th>Subject</th>
                   <th>Code</th>
+                  <th>Type</th>
                   <th>Max marks</th>
                   <th>Sections</th>
                   <th>Status</th>
@@ -232,6 +236,13 @@ export default function Subjects() {
                     <td className="fw-650">{subject.name}</td>
                     <td>
                       <span className="mono">{subject.code}</span>
+                    </td>
+                    <td>
+                      {subject.isCore === false ? (
+                        <span className="badge badge-soft-muted">Non-core</span>
+                      ) : (
+                        <span className="badge badge-soft-info">Core</span>
+                      )}
                     </td>
                     <td className="text-muted-2" style={{ fontSize: '0.78rem' }}>
                       {(subject.levels || []).map((level) => {
@@ -425,6 +436,22 @@ export default function Subjects() {
             </div>
           </div>
 
+          <div className="col-md-6">
+            <label className="form-label">Subject type</label>
+            <select
+              className="form-select"
+              value={form.isCore ? 'core' : 'non-core'}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, isCore: event.target.value === 'core' }))
+              }
+            >
+              <option value="core">Core subject</option>
+              <option value="non-core">Non-core subject</option>
+            </select>
+            <div className="text-muted-2 mt-1" style={{ fontSize: '0.72rem' }}>
+              Core subjects are printed before non-core subjects on report cards.
+            </div>
+          </div>
           <div className="col-md-6">
             <label className="form-label">Display order</label>
             <input

@@ -25,6 +25,8 @@ const createSchema = z.object({
   // Optional per-level overrides: { NURSERY: { caMax, examMax }, ... }
   levelMaxes: z.record(z.string(), levelMaxSchema).optional(),
   position: z.number().int().min(0).optional(),
+  // Core subjects are printed before non-core subjects on report cards.
+  isCore: z.boolean().optional(),
   isActive: z.boolean().optional()
 });
 
@@ -138,6 +140,7 @@ router.post(
           caMax: existing.caMax ?? data.caMax ?? 100,
           examMax: existing.examMax ?? data.examMax ?? 100,
           levelMaxes: normalizeLevelMaxes({ ...data, levels: nextLevels }, existing),
+          isCore: data.isCore ?? existing.isCore ?? true,
           isActive: data.isActive ?? existing.isActive
         }
       });
@@ -168,6 +171,7 @@ router.post(
         examMax: data.examMax ?? 100,
         levelMaxes,
         position: data.position ?? 0,
+        isCore: data.isCore ?? true,
         isActive: data.isActive ?? true
       }
     });
@@ -209,6 +213,7 @@ router.patch(
         examMax: data.examMax ?? existing.examMax ?? 100,
         levelMaxes: normalizeLevelMaxes({ ...data, levels: nextLevels }, existing),
         position: data.position ?? existing.position,
+        isCore: data.isCore ?? existing.isCore ?? true,
         isActive: data.isActive ?? existing.isActive
       }
     });
