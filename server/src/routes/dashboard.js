@@ -3,7 +3,7 @@ import { prisma } from '../lib/db.js';
 import { asyncHandler } from '../lib/http.js';
 import { getSettings } from '../lib/settings.js';
 import { averageOf } from '../lib/grading.js';
-import { summariseMarks, positionsFor } from '../services/reportService.js';
+import { summariseMarks, rankCards } from '../services/reportService.js';
 import { allowedClassIds, authenticate } from '../middleware/auth.js';
 
 const router = Router();
@@ -92,24 +92,18 @@ router.get(
           classId: card.classId,
           term: card.term,
           year: card.year,
-          type: cardType(card)
+          type: cardType(card),
+          cards: []
         });
       }
+      rankGroups.get(key).cards.push(card);
     }
-    const rankedGroups = await Promise.all(
-      [...rankGroups.values()].map(async (group) => [
-        `${group.classId}|${group.term}|${group.year}|${group.type}`,
-        await positionsFor(
-          req.user.campusId,
-          group.classId,
-          group.term,
-          group.year,
-          settings,
-          group.type
-        )
+    const positionsByGroup = new Map(
+      [...rankGroups.entries()].map(([key, group]) => [
+        key,
+        rankCards(group.cards, settings, group.type)
       ])
     );
-    const positionsByGroup = new Map(rankedGroups);
 
     const rankedReports = cards.map((card) => {
       const type = cardType(card);

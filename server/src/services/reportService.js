@@ -170,6 +170,29 @@ function rankRows(rows) {
 }
 
 /**
+ * Rank cards that were already loaded with their marks. Reports and dashboard
+ * use this instead of calling positionsFor per group, which re-read the same
+ * cards and marks from Atlas over and over.
+ */
+export function rankCards(cards, settings, type = 'TERM') {
+  const rows = cards.map((card) => {
+    const level = card.class?.level || 'LOWER_PRIMARY';
+    const summary = summariseMarks(card.marks || [], level, settings, type);
+    return {
+      id: card.id,
+      average: summary.average,
+      totalMarks: summary.totalMarks,
+      subjectsAssessed: summary.subjectsAssessed,
+      code: card.student?.code || ''
+    };
+  });
+  const ranked = rankRows(rows);
+  const positions = new Map();
+  ranked.forEach((entry, index) => positions.set(entry.id, index + 1));
+  return { positions, outOf: ranked.length };
+}
+
+/**
  * Strict class ranking for one campus/class/term/year/report type.
  * Positions are 1,2,3...N (no shared ranks): average descending, then total
  * marks descending, then student code ascending. Cards with no assessed mark

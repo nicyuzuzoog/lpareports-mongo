@@ -341,6 +341,134 @@ function applySelect(docs, select) {
   });
 }
 
+const uniqueIds = (values) => [...new Set(values.filter(Boolean))];
+
+/** Load a to-one relation for many documents in a single $in query. */
+async function batchOne(docs, field, modelKey) {
+  const ids = uniqueIds(docs.map((doc) => doc[field]));
+  const rows = ids.length ? await findDocs(modelKey, { _id: { $in: ids } }) : [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return new Map(docs.map((doc) => [doc.id, byId.get(doc[field]) || null]));
+}
+
+/** Load a to-many relation for many documents in a single $in query. */
+async function batchMany(docs, modelKey, field, remoteField) {
+  const ids = uniqueIds(docs.map((doc) => doc[field]));
+  const rows = ids.length ? await findDocs(modelKey, { [remoteField]: { $in: ids } }) : [];
+  const grouped = new Map();
+  for (const row of rows) {
+    const key = row[remoteField];
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(row);
+  }
+  return new Map(docs.map((doc) => [doc.id, grouped.get(doc[field]) || []]));
+}
+
+/**
+ * Batched version of the relations above. Without this every included row
+ * triggered its own Atlas round-trip (N+1), which made list and dashboard
+ * endpoints take tens of seconds with a few hundred report cards.
+ */
+const BATCHES = {
+  User: {
+    classes: async (docs) => {
+      const rows = await batchMany(docs, 'teacherClass', 'id', 'userId');
+      const classes = await batchOne([...rows.values()].flat(), 'classId', 'schoolClass');
+      return new Map(
+        [...rows.entries()].map(([docId, list]) => [
+          docId,
+          list.map((row) => ({ ...row, class: classes.get(row.id) || null }))
+        ])
+      );
+    },
+    subjects: async (docs) => {
+      const rows = await batchMany(docs, 'teacherSubject', 'id', 'userId');
+      const subjects = await batchOne([...rows.values()].flat(), 'subjectId', 'subject');
+      return new Map(
+        [...rows.entries()].map(([docId, list]) => [
+          docId,
+          list.map((row) => ({ ...row, subject: subjects.get(row.id) || null }))
+        ])
+      );
+    },
+    assignments: async (docs) => {
+      const rows = await batchMany(docs, 'teacherAssignment', 'id', 'userId');
+      const flat = [...rows.values()].flat();
+      const [classes, subjects] = await Promise.all([
+        batchOne(flat, 'classId', 'schoolClass'),
+        batchOne(flat, 'subjectId', 'subject')
+      ]);
+      return new Map(
+        [...rows.entries()].map(([docId, list]) => [
+          docId,
+          list.map((row) => ({
+            ...row,
+            class: classes.get(row.id) || null,
+            subject: subjects.get(row.id) || null
+          }))
+        ])
+      );
+    }
+  },
+  TeacherClass: {
+    user: (docs) => batchOne(docs, 'userId', 'user'),
+    class: (docs) => batchOne(docs, 'classId', 'schoolClass')
+  },
+  TeacherSubject: {
+    user: (docs) => batchOne(docs, 'userId', 'user'),
+    subject: (docs) => batchOne(docs, 'subjectId', 'subject')
+  },
+  TeacherAssignment: {
+    user: (docs) => batchOne(docs, 'userId', 'user'),
+    class: (docs) => batchOne(docs, 'classId', 'schoolClass'),
+    subject: (docs) => batchOne(docs, 'subjectId', 'subject')
+  },
+  SchoolClass: {
+    students: (docs) => batchMany(docs, 'student', 'id', 'classId'),
+    reportCards: (docs) => batchMany(docs, 'reportCard', 'id', 'classId'),
+    classTeacher: (docs) => batchOne(docs, 'classTeacherId', 'user'),
+    teachers: (docs) => batchMany(docs, 'teacherClass', 'id', 'classId'),
+    teacherClasses: (docs) => batchMany(docs, 'teacherClass', 'id', 'classId')
+  },
+  Subject: {
+    marks: (docs) => batchMany(docs, 'mark', 'id', 'subjectId'),
+    teachers: (docs) => batchMany(docs, 'teacherSubject', 'id', 'subjectId'),
+    teacherSubjects: (docs) => batchMany(docs, 'teacherSubject', 'id', 'subjectId')
+  },
+  Student: {
+    class: (docs) => batchOne(docs, 'classId', 'schoolClass'),
+    reportCards: (docs) => batchMany(docs, 'reportCard', 'id', 'studentId'),
+    creator: (docs) => batchOne(docs, 'createdById', 'user')
+  },
+  ReportCard: {
+    student: (docs) => batchOne(docs, 'studentId', 'student'),
+    class: (docs) => batchOne(docs, 'classId', 'schoolClass'),
+    marks: (docs) => batchMany(docs, 'mark', 'id', 'reportCardId'),
+    submittedBy: (docs) => batchOne(docs, 'submittedById', 'user'),
+    approvedBy: (docs) => batchOne(docs, 'approvedById', 'user'),
+    createdBy: (docs) => batchOne(docs, 'createdById', 'user')
+  },
+  Mark: {
+    reportCard: (docs) => batchOne(docs, 'reportCardId', 'reportCard'),
+    subject: (docs) => batchOne(docs, 'subjectId', 'subject'),
+    teacher: (docs) => batchOne(docs, 'teacherId', 'user')
+  },
+  AuditLog: {
+    user: (docs) => batchOne(docs, 'userId', 'user')
+  }
+};
+
+/** Cheap counts for `_count` includes; avoids loading every related document. */
+const COUNTERS = {
+  SchoolClass: {
+    students: (doc) => models.student.countDocuments({ classId: doc.id }),
+    reportCards: (doc) => models.reportCard.countDocuments({ classId: doc.id })
+  },
+  Subject: {
+    marks: (doc) => models.mark.countDocuments({ subjectId: doc.id })
+  }
+};
+
 async function attachIncludes(meta, docs, include) {
   if (!include || !docs.length) return docs;
 
@@ -351,6 +479,11 @@ async function attachIncludes(meta, docs, include) {
         docs.map(async (doc) => {
           doc._count = {};
           for (const name of names) {
+            const counter = COUNTERS[meta]?.[name];
+            if (counter) {
+              doc._count[name] = await counter(doc);
+              continue;
+            }
             const relation = RELATIONS[meta]?.[name];
             doc._count[name] = relation ? (await relation.load(doc)).length : 0;
           }
@@ -362,9 +495,12 @@ async function attachIncludes(meta, docs, include) {
     const relation = RELATIONS[meta]?.[key];
     if (!relation) continue;
 
+    // One query for the whole page instead of one query per document.
+    const batched = BATCHES[meta]?.[key] ? await BATCHES[meta][key](docs) : null;
+
     await Promise.all(
       docs.map(async (doc) => {
-        let value = await relation.load(doc);
+        let value = batched ? batched.get(doc.id) : await relation.load(doc);
         if (Array.isArray(value) && spec?.where) {
           value = value.filter((item) => matchesRelationWhere(item, spec.where));
         }

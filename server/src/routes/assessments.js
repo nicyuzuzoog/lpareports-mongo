@@ -211,7 +211,7 @@ router.post(
         term: data.term,
         year: data.year
       },
-      select: { studentId: true, status: true, type: true }
+      select: { id: true, studentId: true, status: true, type: true }
     });
     const statusByStudent = new Map();
     for (const card of existingCards) {
@@ -300,36 +300,62 @@ router.post(
     }
 
     await prisma.$transaction(async (tx) => {
+      // Prefetch cards and existing marks for the whole class/subject to avoid
+      // per-student round-trips on Atlas.
+      const cards = await tx.reportCard.findMany({
+        where: {
+          campusId: req.user.campusId,
+          classId: data.classId,
+          term: data.term,
+          year: data.year
+        },
+        select: { id: true, studentId: true, type: true }
+      });
+      const termCardByStudent = new Map(
+        cards
+          .filter((candidate) => !candidate.type || candidate.type === 'TERM')
+          .map((card) => [card.studentId, card])
+      );
+
+      const createCards = [];
       for (const record of data.records) {
-        // Explicit per-type lookup: a TERM card must never collide with a
-        // MIDTERM or ANNUAL card for the same student/term/year.
-        const cardCandidates = await tx.reportCard.findMany({
-          where: {
-            campusId: req.user.campusId,
-            studentId: record.studentId,
-            term: data.term,
-            year: data.year
-          },
-          select: { id: true, type: true }
-        });
-        let card = cardCandidates.find((candidate) => !candidate.type || candidate.type === 'TERM');
-        if (!card) {
-          const created = await tx.reportCard.create({
-            data: {
-              id: randomUUID(),
+        if (termCardByStudent.has(record.studentId)) continue;
+        const id = randomUUID();
+        const card = {
+          id,
+          campusId: req.user.campusId,
+          studentId: record.studentId,
+          classId: data.classId,
+          term: data.term,
+          year: data.year,
+          type: 'TERM',
+          studentName: studentNames.get(record.studentId) || '',
+          createdById: req.user.id,
+          status: 'DRAFT'
+        };
+        createCards.push(card);
+        termCardByStudent.set(record.studentId, { id, studentId: record.studentId, type: 'TERM' });
+      }
+      if (createCards.length) {
+        await tx.reportCard.createMany({ data: createCards });
+      }
+
+      const cardIds = [...new Set([...termCardByStudent.values()].map((card) => card.id))];
+      const existingMarks = cardIds.length
+        ? await tx.mark.findMany({
+            where: {
               campusId: req.user.campusId,
-              studentId: record.studentId,
-              classId: data.classId,
-              term: data.term,
-              year: data.year,
-              type: 'TERM',
-              studentName: studentNames.get(record.studentId) || '',
-              createdById: req.user.id,
-              status: 'DRAFT'
-            }
-          });
-          card = created;
-        }
+              reportCardId: { in: cardIds },
+              subjectId: data.subjectId
+            },
+            select: { id: true, reportCardId: true }
+          })
+        : [];
+      const markByCard = new Map(existingMarks.map((mark) => [mark.reportCardId, mark.id]));
+
+      for (const record of data.records) {
+        const card = termCardByStudent.get(record.studentId);
+        if (!card) continue;
 
         if (record.conductScore !== undefined) {
           const conduct = nullableNumber(record.conductScore);
@@ -360,25 +386,20 @@ router.post(
           teacherId: req.user.id
         };
 
-        const existingMark = await tx.mark.findFirst({
-          where: {
-            campusId: req.user.campusId,
-            reportCardId: card.id,
-            subjectId: data.subjectId
-          },
-          select: { id: true }
-        });
-        if (existingMark) {
-          await tx.mark.update({ where: { id: existingMark.id }, data: payload });
+        const existingMarkId = markByCard.get(card.id);
+        if (existingMarkId) {
+          await tx.mark.update({ where: { id: existingMarkId }, data: payload });
         } else {
+          const id = randomUUID();
           await tx.mark.create({
             data: {
-              id: randomUUID(),
+              id,
               ...payload,
               reportCardId: card.id,
               subjectId: data.subjectId
             }
           });
+          markByCard.set(card.id, id);
         }
         saved += 1;
       }

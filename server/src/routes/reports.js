@@ -16,7 +16,7 @@ import {
   assessmentCompetency,
   reportTypeLabel
 } from '../lib/grading.js';
-import { buildReportPayload, summariseMarks, positionsFor } from '../services/reportService.js';
+import { buildReportPayload, rankCards, summariseMarks, positionsFor } from '../services/reportService.js';
 import { buildReportPdf, pdfFileName } from '../lib/pdf.js';
 import {
   authenticate,
@@ -208,22 +208,59 @@ router.get(
     });
     const settings = await getSettings(req.user.campusId);
 
-    const results = [];
-    for (const schoolClass of classes) {
-      const students = await prisma.student.findMany({
-        where: { campusId: req.user.campusId, classId: schoolClass.id, isActive: true },
-        select: { id: true, code: true, firstName: true, lastName: true }
-      });
-      const subjects = (await prisma.subject.findMany({
+    // Load students, subjects and cards once for every selected class instead
+    // of repeating the same queries inside the class loop.
+    const markSelect = { caScore: true, examScore: true, midtermScore: true, reason: true, subjectId: true };
+    const [studentRows, subjectRows, allCards] = await Promise.all([
+      prisma.student.findMany({
+        where: { campusId: req.user.campusId, classId: { in: classIds }, isActive: true },
+        select: { id: true, code: true, firstName: true, lastName: true, classId: true }
+      }),
+      prisma.subject.findMany({
         where: { campusId: req.user.campusId, isActive: true },
         select: { id: true, name: true, code: true, levels: true, caMax: true, examMax: true, levelMaxes: true }
-      })).filter((subject) => Array.isArray(subject.levels) && subject.levels.includes(schoolClass.level));
+      }),
+      prisma.reportCard.findMany({
+        where:
+          data.type === 'ANNUAL'
+            ? {
+                campusId: req.user.campusId,
+                classId: { in: classIds },
+                year: data.year,
+                term: { in: ['TERM1', 'TERM2', 'TERM3'] }
+              }
+            : {
+                campusId: req.user.campusId,
+                classId: { in: classIds },
+                term,
+                year: data.year,
+                type: data.type
+              },
+        include: {
+          marks: { where: { campusId: req.user.campusId }, select: markSelect }
+        }
+      })
+    ]);
+    const studentsByClass = new Map();
+    for (const student of studentRows) {
+      if (!studentsByClass.has(student.classId)) studentsByClass.set(student.classId, []);
+      studentsByClass.get(student.classId).push(student);
+    }
+    const cardsByClass = new Map();
+    for (const card of allCards) {
+      if (!cardsByClass.has(card.classId)) cardsByClass.set(card.classId, []);
+      cardsByClass.get(card.classId).push(card);
+    }
+
+    const results = [];
+    for (const schoolClass of classes) {
+      const students = studentsByClass.get(schoolClass.id) || [];
+      const subjects = subjectRows.filter(
+        (subject) => Array.isArray(subject.levels) && subject.levels.includes(schoolClass.level)
+      );
 
       if (data.type === 'ANNUAL') {
-        const termCards = await prisma.reportCard.findMany({
-          where: { campusId: req.user.campusId, classId: schoolClass.id, year: data.year, term: { in: ['TERM1', 'TERM2', 'TERM3'] } },
-          include: { marks: { where: { campusId: req.user.campusId }, select: { caScore: true, examScore: true, midtermScore: true, reason: true } } }
-        });
+        const termCards = cardsByClass.get(schoolClass.id) || [];
         const byStudentTerm = new Map();
         for (const card of termCards.filter((c) => !c.type || c.type === 'TERM')) {
           const key = `${card.studentId}|${card.term}`;
@@ -248,10 +285,7 @@ router.get(
         continue;
       }
 
-      const cards = await prisma.reportCard.findMany({
-        where: { campusId: req.user.campusId, classId: schoolClass.id, term, year: data.year, type: data.type },
-        include: { marks: { where: { campusId: req.user.campusId }, select: { subjectId: true, caScore: true, examScore: true, midtermScore: true, reason: true } } }
-      });
+      const cards = cardsByClass.get(schoolClass.id) || [];
       const cardByStudent = new Map(cards.map((card) => [card.studentId, card]));
       const missing = [];
       for (const student of students) {
@@ -353,24 +387,23 @@ router.get(
           classId: card.classId,
           term: card.term,
           year: card.year,
-          type: cardType(card)
+          type: cardType(card),
+          cards: []
         });
       }
+      groups.get(key).cards.push(card);
     }
-    const ranked = await Promise.all(
-      [...groups.values()].map(async (group) => [
-        groupKey(group.classId, group.term, group.year, group.type),
-        await positionsFor(
-          req.user.campusId,
-          group.classId,
-          group.term,
-          group.year,
-          settings,
-          group.type
-        )
+    // Rank the cards already in memory instead of re-reading each group.
+    // Annual ranking depends on TERM cards, so keep the dedicated path for it.
+    const rankedEntries = await Promise.all(
+      [...groups.entries()].map(async ([key, group]) => [
+        key,
+        group.type === 'ANNUAL'
+          ? await positionsFor(req.user.campusId, group.classId, group.term, group.year, settings, group.type)
+          : rankCards(group.cards, settings, group.type)
       ])
     );
-    const positionsByGroup = new Map(ranked);
+    const positionsByGroup = new Map(rankedEntries);
 
     const reports = cards.map((card) => {
       const cardTypeName = cardType(card);
@@ -485,70 +518,99 @@ router.post(
     let locked = 0;
     const submittedAt = new Date();
     await prisma.$transaction(async (tx) => {
-      for (const student of students) {
-        let card = await tx.reportCard.findFirst({
-          where: { campusId, studentId: student.id, term, year: data.year, type: data.type }
-        });
-        if (!card) {
-          card = await tx.reportCard.create({
-            data: {
-              id: randomUUID(),
-              campusId,
-              studentId: student.id,
-              classId: data.classId,
-              term,
-              year: data.year,
-              type: data.type,
-              studentName: fullName(student),
-              createdById: req.user.id,
-              status: 'SUBMITTED',
-              submittedById: req.user.id,
-              submittedAt
-            }
-          });
-          created += 1;
-        } else if (!card.studentName) {
-          await tx.reportCard.update({ where: { id: card.id }, data: { studentName: fullName(student) } });
-        }
+      // Read the class once, then create/update in batches instead of issuing
+      // two or three queries per student.
+      const existingCards = await tx.reportCard.findMany({
+        where: { campusId, classId: data.classId, term, year: data.year },
+        select: { id: true, studentId: true, type: true, studentName: true }
+      });
+      const cardKey = (studentId, type) => `${studentId}|${type}`;
+      const cardByKey = new Map(
+        existingCards.map((card) => [cardKey(card.studentId, cardType(card)), card])
+      );
 
-        if (!subjects.length || data.type === 'ANNUAL') continue;
-        const existingSubjectIds = new Set(
-          (await tx.mark.findMany({ where: { campusId, reportCardId: card.id }, select: { subjectId: true } }))
-            .map((mark) => mark.subjectId)
-        );
-        const missing = subjects.filter((subject) => !existingSubjectIds.has(subject.id));
-        if (missing.length) {
-          await tx.mark.createMany({
-            data: missing.map((subject) => ({
-              id: randomUUID(),
-              campusId,
-              reportCardId: card.id,
-              subjectId: subject.id
-            }))
+      const newCards = [];
+      for (const student of students) {
+        const existingCard = cardByKey.get(cardKey(student.id, data.type));
+        if (!existingCard) {
+          newCards.push({
+            id: randomUUID(),
+            campusId,
+            studentId: student.id,
+            classId: data.classId,
+            term,
+            year: data.year,
+            type: data.type,
+            studentName: fullName(student),
+            createdById: req.user.id,
+            status: 'SUBMITTED',
+            submittedById: req.user.id,
+            submittedAt
           });
+        } else if (!existingCard.studentName) {
+          // Rare legacy card: fill the denormalised name.
+          await tx.reportCard.update({
+            where: { id: existingCard.id },
+            data: { studentName: fullName(student) }
+          });
+        }
+      }
+      if (newCards.length) {
+        await tx.reportCard.createMany({ data: newCards });
+        created = newCards.length;
+      }
+
+      if (subjects.length && data.type !== 'ANNUAL') {
+        const typedCards = await tx.reportCard.findMany({
+          where: { campusId, classId: data.classId, term, year: data.year, type: data.type },
+          select: { id: true }
+        });
+        const cardIds = typedCards.map((card) => card.id);
+        if (cardIds.length) {
+          const existingMarks = await tx.mark.findMany({
+            where: { campusId, reportCardId: { $in: cardIds } },
+            select: { reportCardId: true, subjectId: true }
+          });
+          const haveMark = new Set(
+            existingMarks.map((mark) => `${mark.reportCardId}|${mark.subjectId}`)
+          );
+          const missingMarks = [];
+          for (const card of typedCards) {
+            for (const subject of subjects) {
+              if (!haveMark.has(`${card.id}|${subject.id}`)) {
+                missingMarks.push({
+                  id: randomUUID(),
+                  campusId,
+                  reportCardId: card.id,
+                  subjectId: subject.id
+                });
+              }
+            }
+          }
+          if (missingMarks.length) {
+            await tx.mark.createMany({ data: missingMarks });
+          }
         }
       }
 
       // Generating reports closes the marking period. Both TERM and MIDTERM
       // cards (or the whole year for ANNUAL) are submitted together because
       // they read from the same marks.
-      for (const student of students) {
-        const related = await tx.reportCard.findMany({
-          where: relatedCardsWhere({
-            campusId,
-            studentId: student.id,
-            classId: data.classId,
-            term,
-            year: data.year
-          }),
-          select: { id: true, status: true }
-        });
-        // Newly created cards are already SUBMITTED; count them as locked too.
-        locked += related.filter((item) => item.status !== 'APPROVED').length;
-        const drafts = related.filter((item) => item.status === 'DRAFT');
-        if (!drafts.length) continue;
+      const related = await tx.reportCard.findMany({
+        where: {
+          campusId,
+          classId: data.classId,
+          year: data.year,
+          ...(term === 'ANNUAL' ? {} : { term })
+        },
+        select: { id: true, status: true }
+      });
+      // Newly created cards are already SUBMITTED; count them as locked too.
+      locked = related.filter((item) => item.status !== 'APPROVED').length;
+      const drafts = related.filter((item) => item.status === 'DRAFT').map((item) => item.id);
+      if (drafts.length) {
         await tx.reportCard.updateMany({
-          where: { id: { in: drafts.map((item) => item.id) } },
+          where: { id: { in: drafts } },
           data: {
             campusId,
             status: 'SUBMITTED',
