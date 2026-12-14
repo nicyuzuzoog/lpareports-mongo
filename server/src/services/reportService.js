@@ -4,6 +4,7 @@ import {
   averageOf,
   effectiveScoreFor,
   gradeFor,
+  isNurseryBandOnly,
   nurseryBandFor,
   ordinal,
   reportTypeLabel,
@@ -428,6 +429,7 @@ export async function buildReportPayload(reportId, settings) {
     className: report.class?.name || '',
     classTeacherName: report.class?.classTeacher?.name || null,
     level,
+    bandOnly: isNurseryBandOnly(level, report.class?.name),
     campusId,
     student: {
       name: fullName,

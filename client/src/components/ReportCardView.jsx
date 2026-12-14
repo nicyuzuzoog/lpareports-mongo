@@ -1,6 +1,6 @@
 import logo from '../assets/logo.jpeg';
 import { classPosition, levelLabel, reportTypeLabel, termLabel } from '../utils/format.js';
-import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
+import { NURSERY_BAND_HEX, isNurseryBandOnly, resolveNurseryBand } from '../utils/bands.js';
 import { reasonLabel } from '../utils/reasons.js';
 
 const dash = (value) => (value === null || value === undefined || value === '' ? '—' : value);
@@ -28,6 +28,7 @@ export default function ReportCardView({ report }) {
   const isAnnual = type === 'ANNUAL';
   const isMidterm = type === 'MIDTERM';
   const isNursery = report.level === 'NURSERY';
+  const bandOnly = report.bandOnly ?? isNurseryBandOnly(report.level, report.className);
   const sectionName = isNursery ? 'PRE-PRIMARY' : 'PRIMARY';
   const typeName = report.typeLabel || reportTypeLabel(type);
   const session = report.termLabel || termLabel(report.term);
@@ -97,7 +98,7 @@ export default function ReportCardView({ report }) {
         </div>
       </section>
 
-      {isNursery ? (
+      {bandOnly ? (
         isAnnual ? (
           <table className="report-table report-annual-table">
             <thead>
@@ -289,7 +290,7 @@ export default function ReportCardView({ report }) {
         </table>
       )}
 
-      {!isNursery && !isAnnual ? (
+      {!bandOnly && !isAnnual ? (
         <div
           style={{
             display: 'grid',
@@ -356,7 +357,7 @@ export default function ReportCardView({ report }) {
       </div>
 
       <div className="report-foot" style={{ flexDirection: 'column', gap: 2, alignItems: 'center' }}>
-        {isNursery ? (
+        {bandOnly ? (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 18 }}>
             {[
               ['Excellent', 'green'],

@@ -9,6 +9,7 @@ import BulkApproveModal from '../components/BulkApproveModal.jsx';
 import { EmptyState, ErrorAlert, Loading, Pagination } from '../components/Feedback.jsx';
 import { REPORT_TYPES, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
 import { classPosition, percent, reportTypeLabel, termLabel } from '../utils/format.js';
+import { isNurseryBandOnly } from '../utils/bands.js';
 
 export default function Approvals() {
   const { user } = useAuth();
@@ -198,8 +199,16 @@ export default function Approvals() {
                     <td>{report.className}</td>
                     <td>{report.typeLabel || reportTypeLabel(report.type)}</td>
                     <td>{report.termLabel || termLabel(report.term)} · {report.year}</td>
-                    <td className="fw-650">{percent(report.average)}</td>
-                    <td className="fw-650">{classPosition(report.position, report.outOf)}</td>
+                    <td className="fw-650">
+                      {(report.bandOnly ?? isNurseryBandOnly(report.level, report.className))
+                        ? '-'
+                        : percent(report.average)}
+                    </td>
+                    <td className="fw-650">
+                      {(report.bandOnly ?? isNurseryBandOnly(report.level, report.className))
+                        ? '-'
+                        : classPosition(report.position, report.outOf)}
+                    </td>
                     <td><StatusBadge status={report.status} /></td>
                     <td className="text-end">
                       <div className="d-inline-flex gap-1">

@@ -10,7 +10,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorAlert, Loading, Pagination } from '../components/Feedback.jsx';
 import { REPORT_TYPES, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
 import { classPosition, levelLabel, percent, reportTypeLabel, termLabel } from '../utils/format.js';
-import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
+import { NURSERY_BAND_HEX, isNurseryBandOnly, resolveNurseryBand } from '../utils/bands.js';
 
 const MANAGERS = ['SUPER_ADMIN', 'DOS', 'HEAD_TEACHER'];
 const DOWNLOADERS = ['SUPER_ADMIN', 'HEAD_TEACHER'];
@@ -371,7 +371,9 @@ export default function Reports() {
                 </tr>
               </thead>
               <tbody>
-                {data.reports.map((report) => (
+                {data.reports.map((report) => {
+                  const bandOnly = report.bandOnly ?? isNurseryBandOnly(report.level, report.className);
+                  return (
                   <tr key={report.id}>
                     <td>
                       <Link to={`/reports/${report.id}`} className="fw-650">{report.student.fullName}</Link>
@@ -384,7 +386,7 @@ export default function Reports() {
                       <span className="text-muted-2"> · {report.year}</span>
                     </td>
                     <td className="fw-650">
-                      {report.level === 'NURSERY'
+                      {bandOnly
                         ? (() => {
                             const band = resolveNurseryBand(report.band, report.average);
                             return band.key ? (
@@ -400,8 +402,8 @@ export default function Reports() {
                           })()
                         : percent(report.average)}
                     </td>
-                    <td className="fw-650">{report.level === 'NURSERY' ? '-' : report.grade || '—'}</td>
-                    <td className="fw-650">{report.level === 'NURSERY' ? '-' : classPosition(report.position, report.outOf)}</td>
+                    <td className="fw-650">{bandOnly ? '-' : report.grade || '—'}</td>
+                    <td className="fw-650">{bandOnly ? '-' : classPosition(report.position, report.outOf)}</td>
                     <td><StatusBadge status={report.status} /></td>
                     <td className="text-end">
                       <div className="d-inline-flex gap-1">
@@ -441,7 +443,8 @@ export default function Reports() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

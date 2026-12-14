@@ -28,3 +28,13 @@ export function nurseryBandStyle(band) {
   const color = NURSERY_BAND_HEX[band?.color] || NURSERY_BAND_HEX.muted;
   return { backgroundColor: color, color: '#ffffff' };
 }
+
+/**
+ * N1 keeps the colour-band report. N2 and N3 are still pre-primary but print
+ * numeric marks, average and position like the other classes.
+ */
+export function isNurseryBandOnly(level, className) {
+  if (level !== 'NURSERY') return false;
+  const normalized = String(className || '').replace(/\s+/g, '').toUpperCase();
+  return normalized === 'N1' || normalized === 'NURSERY1' || normalized === 'BABY';
+}

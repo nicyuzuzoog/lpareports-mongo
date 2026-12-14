@@ -194,6 +194,17 @@ export function competencyFor(score) {
 }
 
 /**
+ * Only N1 prints colour bands instead of numeric marks. N2 and N3 are still
+ * pre-primary classes, but their reports show marks, average and position like
+ * the other classes.
+ */
+export function isNurseryBandOnly(level, className) {
+  if (level !== 'NURSERY') return false;
+  const normalized = String(className || '').replace(/\s+/g, '').toUpperCase();
+  return normalized === 'N1' || normalized === 'NURSERY1' || normalized === 'BABY';
+}
+
+/**
  * Pre-primary / Nursery reports do not show numeric marks or positions.
  * Entered scores are converted into three colour bands:
  * green = Excellent, orange = Very Good, red = Good.

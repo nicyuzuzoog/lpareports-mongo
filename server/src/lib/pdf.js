@@ -555,7 +555,7 @@ function footer(doc, payload) {
       align: 'center',
       lineBreak: false
     });
-  if (payload.level === 'NURSERY') {
+  if (payload.bandOnly) {
     const items = [
       ['Excellent', 'green'],
       ['Very Good', 'orange'],
@@ -590,9 +590,9 @@ function drawReportPage(doc, payload, settings) {
   const infoBottom = studentPanel(doc, payload, afterHeader);
   const tableY = infoBottom + 8;
   if (payload.type === 'ANNUAL') {
-    if (payload.level === 'NURSERY') nurseryAnnualTable(doc, payload, tableY);
+    if (payload.bandOnly) nurseryAnnualTable(doc, payload, tableY);
     else annualTable(doc, payload, tableY);
-  } else if (payload.level === 'NURSERY') {
+  } else if (payload.bandOnly) {
     nurseryTable(doc, payload, tableY);
   } else {
     const tableEnd = subjectTable(doc, payload, tableY);

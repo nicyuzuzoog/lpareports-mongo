@@ -23,7 +23,7 @@ import {
   reasonLabel,
   splitReason
 } from '../utils/reasons.js';
-import { NURSERY_BAND_HEX, resolveNurseryBand } from '../utils/bands.js';
+import { NURSERY_BAND_HEX, isNurseryBandOnly, resolveNurseryBand } from '../utils/bands.js';
 
 const numberOrNull = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 
@@ -204,7 +204,7 @@ export default function ReportDetail() {
   if (!report) return null;
 
   const isAnnual = report.type === 'ANNUAL';
-  const isNursery = report.level === 'NURSERY';
+  const bandOnly = report.bandOnly ?? isNurseryBandOnly(report.level, report.className);
   const nurseryBand = resolveNurseryBand(
     isAnnual ? report.annual?.overallBand : report.summary?.band,
     isAnnual ? report.annual?.overallAverage : report.summary?.average
@@ -327,7 +327,7 @@ export default function ReportDetail() {
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3 report-actions">
         <StatusBadge status={report.status} />
         <span className="term-pill"><i className="bi bi-file-earmark-text" /> {typeName} report</span>
-        {isNursery ? (
+        {bandOnly ? (
           <span
             className="term-pill"
             style={
@@ -350,7 +350,7 @@ export default function ReportDetail() {
               : `Average ${percent(average)}`}
           </span>
         )}
-        {!isNursery && position ? (
+        {!bandOnly && position ? (
           <span className="term-pill">
             <i className="bi bi-trophy" /> Position {classPosition(position, outOf)}
           </span>
@@ -412,7 +412,7 @@ export default function ReportDetail() {
                   <th style={{ width: 100 }}>Exam</th>
                   <th style={{ width: 175 }}>Reason if no marks</th>
                   <th style={{ width: 80 }}>Total</th>
-                  <th style={{ width: 90 }}>{isNursery ? 'Performance' : 'Grade'}</th>
+                  <th style={{ width: 90 }}>{bandOnly ? 'Performance' : 'Grade'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -498,7 +498,7 @@ export default function ReportDetail() {
                     </td>
                     <td className="total-cell">{previewTotal(mark) ?? '—'}</td>
                     <td className="fw-650">
-                      {isNursery
+                      {bandOnly
                         ? (() => {
                             const band = previewBand(mark);
                             return band.key ? (
