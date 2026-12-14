@@ -214,6 +214,29 @@ export default function Assessments() {
         };
       });
 
+    const invalid = rows
+      .filter((student) => !entries[student.id]?.locked)
+      .map((student) => {
+        const entry = entries[student.id] || {};
+        const name = student.fullName || 'A student';
+        const ca = entry.caScore === '' || entry.caScore === null || entry.caScore === undefined ? null : Number(entry.caScore);
+        const exam = entry.examScore === '' || entry.examScore === null || entry.examScore === undefined ? null : Number(entry.examScore);
+        const midterm = entry.midtermScore === '' || entry.midtermScore === null || entry.midtermScore === undefined ? null : Number(entry.midtermScore);
+        const conduct = entry.conductScore === '' || entry.conductScore === null || entry.conductScore === undefined ? null : Number(entry.conductScore);
+        if (ca !== null && (Number.isNaN(ca) || ca < 0 || ca > caMax)) return `Coursework for ${name} must be between 0 and ${caMax}.`;
+        if (exam !== null && (Number.isNaN(exam) || exam < 0 || exam > examMax)) return `Exam for ${name} must be between 0 and ${examMax}.`;
+        if (midterm !== null && (Number.isNaN(midterm) || midterm < 0 || midterm > 100)) return `Mid-term for ${name} must be between 0 and 100.`;
+        if (conduct !== null && (Number.isNaN(conduct) || conduct < 0 || conduct > 40)) return `Conduct for ${name} must be between 0 and 40.`;
+        const hasScore = ca !== null || exam !== null;
+        if (!hasScore && !String(entry.reason || '').trim()) return `Select a reason for ${name} because no coursework/exam mark was entered.`;
+        return null;
+      })
+      .find(Boolean);
+    if (invalid) {
+      toast(invalid, 'danger');
+      return;
+    }
+
     setSaving(true);
     try {
       const result = await api.post('/assessments/bulk', {
