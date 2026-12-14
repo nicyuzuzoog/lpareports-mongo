@@ -244,6 +244,12 @@ export default function ReportDetail() {
             <div className="text-muted-2" style={{ fontSize: '0.8rem' }}>
               {report.student.code} · {report.className} ({levelLabel(report.level)}) · {typeName}
               {isAnnual ? ` ${report.year}` : ` · ${session} ${report.year}`}
+              {report.status === 'APPROVED' && user.role !== 'SUPER_ADMIN' ? (
+                <span className="badge badge-soft-warning ms-2">
+                  <i className="bi bi-lock-fill me-1" />
+                  Approved · view only
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
