@@ -436,6 +436,7 @@ export async function buildReportPayload(reportId, settings) {
       className: report.class?.name || '',
       gender: report.student?.gender || null
     },
+    conductScore: report.conductScore ?? null,
     marks,
     summary,
     ...(annual ? { annual } : {}),

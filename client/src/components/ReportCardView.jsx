@@ -323,6 +323,23 @@ export default function ReportCardView({ report }) {
         </div>
       ) : null}
 
+      {report.conductScore !== null && report.conductScore !== undefined ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            border: '1px solid #111',
+            borderTop: 0,
+            padding: '5px 8px',
+            fontSize: 11
+          }}
+        >
+          <span style={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>Conduct</span>
+          <span style={{ fontWeight: 700, fontSize: 13 }}>{score(report.conductScore)} / 40</span>
+        </div>
+      ) : null}
+
       <div className="report-signatures">
         <div className="report-signature">
           <div className="line">

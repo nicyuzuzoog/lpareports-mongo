@@ -83,6 +83,7 @@ export default function Assessments() {
         nextEntries[student.id] = {
           caScore: student.mark?.caScore ?? '',
           examScore: student.mark?.examScore ?? '',
+          conductScore: student.conductScore ?? '',
           competency: student.mark?.competency || '',
           remark: student.mark?.remark || '',
           ...splitReason(student.mark?.reason)
@@ -115,6 +116,15 @@ export default function Assessments() {
     }));
   };
 
+  // Teachers are locked as soon as any report exists; managers can still edit
+  // until the TERM report is approved. After approval only the Super Admin.
+  const rowLocked = (student) => {
+    if (user.role === 'TEACHER') {
+      return Boolean(student.reportStatus) && student.reportStatus !== 'DRAFT';
+    }
+    return student.termStatus === 'APPROVED' && user.role !== 'SUPER_ADMIN';
+  };
+
   const level = schoolClass?.level || 'LOWER_PRIMARY';
   const scale = settings?.gradingScales?.[level] || [];
   const caWeight = settings?.courseworkWeight ?? 40;
@@ -138,7 +148,7 @@ export default function Assessments() {
         hasScore,
         reason,
         missingReason: !hasScore && !reason,
-        locked: Boolean(student.reportStatus) && student.reportStatus !== 'DRAFT' && user.role === 'TEACHER'
+        locked: rowLocked(student)
       };
     });
   }, [rows, entries, caWeight, examWeight, caMax, examMax, scale, user.role]);
@@ -153,7 +163,12 @@ export default function Assessments() {
   const termClosed = settings?.termStatus?.[String(filters.year)]?.[filters.term] === 'CLOSED';
   const missingReasonCount = preview.filter((item) => item.missingReason && !item.locked).length;
   const canSave = Boolean(
-    filters.classId && filters.subjectId && rows.length && !missingReasonCount && !termClosed
+    filters.classId &&
+      filters.subjectId &&
+      rows.length &&
+      !missingReasonCount &&
+      !termClosed &&
+      preview.some((item) => !item.locked)
   );
   const hasLockedRows = preview.some((item) => item.locked);
 
@@ -170,24 +185,34 @@ export default function Assessments() {
       return;
     }
 
-    const records = rows.map((student) => {
-      const entry = entries[student.id] || {};
-      const locked = Boolean(student.reportStatus) && student.reportStatus !== 'DRAFT' && user.role === 'TEACHER';
-      const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
-      return {
-        studentId: student.id,
-        caScore: locked ? student.mark?.caScore ?? null : entry.caScore === '' ? null : entry.caScore,
-        midtermScore: student.mark?.midtermScore ?? null,
-        examScore: locked ? student.mark?.examScore ?? null : entry.examScore === '' ? null : entry.examScore,
-        competency: locked ? student.mark?.competency : entry.competency || null,
-        remark: locked ? student.mark?.remark : entry.remark || null,
-        reason: locked
-          ? student.mark?.reason || null
-          : hasScore
+    const editableIds = new Set(preview.filter((item) => !item.locked).map((item) => item.studentId));
+    const records = rows
+      .filter((student) => editableIds.has(student.id))
+      .map((student) => {
+        const entry = entries[student.id] || {};
+        const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
+        // Conduct belongs to the report card, so only send it when this user
+        // actually changed it. That keeps parallel subject saves from wiping it.
+        const originalConduct =
+          student.conductScore === null || student.conductScore === undefined
             ? null
-            : formatReason(entry) || null
-      };
-    });
+            : Number(student.conductScore);
+        const entryConduct =
+          entry.conductScore === '' || entry.conductScore === null || entry.conductScore === undefined
+            ? null
+            : Number(entry.conductScore);
+        const conductScore = entryConduct === originalConduct ? undefined : entryConduct;
+        return {
+          studentId: student.id,
+          caScore: entry.caScore === '' ? null : entry.caScore,
+          midtermScore: student.mark?.midtermScore ?? null,
+          examScore: entry.examScore === '' ? null : entry.examScore,
+          ...(conductScore !== undefined ? { conductScore } : {}),
+          competency: entry.competency || null,
+          remark: entry.remark || null,
+          reason: hasScore ? null : formatReason(entry) || null
+        };
+      });
 
     setSaving(true);
     try {
@@ -283,7 +308,7 @@ export default function Assessments() {
             </div>
             <div className="ms-md-auto text-muted-2" style={{ fontSize: '0.74rem' }}>
               <i className="bi bi-calculator me-1" />
-              CA /{caMax} · Exam /{examMax} · Total out of {caMax + examMax}
+              CA /{caMax} · Exam /{examMax} · Conduct /40 · Total out of {caMax + examMax}
             </div>
           </div>
         </div>
@@ -338,6 +363,7 @@ export default function Assessments() {
                   <th>Student</th>
                   <th style={{ width: 110 }}>CA /{caMax}</th>
                   <th style={{ width: 110 }}>Exam /{examMax}</th>
+                  <th style={{ width: 100 }}>Conduct /40</th>
                   <th style={{ width: 185 }}>Reason if no marks</th>
                   <th style={{ width: 90 }}>Total /{caMax + examMax}</th>
                   <th style={{ width: 70 }}>Grade</th>
@@ -381,6 +407,20 @@ export default function Assessments() {
                           onChange={(event) => updateEntry(student.id, 'examScore', event.target.value)}
                           disabled={locked}
                           placeholder={`/${examMax}`}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          max="40"
+                          step="1"
+                          className="form-control form-control-sm score-input"
+                          value={entry.conductScore ?? ''}
+                          onChange={(event) => updateEntry(student.id, 'conductScore', event.target.value)}
+                          disabled={locked}
+                          placeholder="/40"
+                          title="Conduct score out of 40 (not included in total, average or position)"
                         />
                       </td>
                       <td>
@@ -435,7 +475,16 @@ export default function Assessments() {
                         ) : (
                           <span className="badge badge-soft-muted">Not generated</span>
                         )}
-                        {locked ? <i className="bi bi-lock ms-1 text-muted-2" title="Locked until the Head Teacher or Super Admin rejects the report" /> : null}
+                        {locked ? (
+                          <i
+                            className="bi bi-lock ms-1 text-muted-2"
+                            title={
+                              student.termStatus === 'APPROVED'
+                                ? 'Approved and view only. Only the Super Admin can change marks.'
+                                : 'Locked until the Head Teacher or Super Admin rejects the report'
+                            }
+                          />
+                        ) : null}
                       </td>
                     </tr>
                   );

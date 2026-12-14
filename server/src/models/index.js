@@ -145,6 +145,8 @@ const ReportCardSchema = makeSchema(
     type: { type: String, enum: REPORT_TYPES, default: 'TERM' },
     year: { type: Number, required: true },
     studentName: { type: String, default: '' },
+    // Conduct is reported out of 40 and never counted in the academic total.
+    conductScore: { type: Number, default: null, min: 0, max: 40 },
     teacherComment: { type: String, default: null },
     dosComment: { type: String, default: null },
     headComment: { type: String, default: null },

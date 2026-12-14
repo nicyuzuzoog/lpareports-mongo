@@ -76,6 +76,7 @@ const detailsSchema = z.object({
 const reopenSchema = z.object({ comment: z.string().trim().max(400).optional() });
 
 const marksSchema = z.object({
+  conductScore: z.union([z.number(), z.string(), z.null()]).optional(),
   marks: z.array(
     z.object({
       subjectId: z.string().min(1),
@@ -751,6 +752,12 @@ router.post(
     }
     const { comment } = reopenSchema.parse(req.body || {});
     const report = await buildAndCheck(req.params.id, req.user);
+    if (report.status === 'APPROVED' && req.user.role !== 'SUPER_ADMIN') {
+      throw new HttpError(
+        403,
+        'This report is approved and is view only. Only the Super Admin can reject an approved report.'
+      );
+    }
     const where = relatedCardsWhere({
       campusId: req.user.campusId,
       studentId: report.studentId,
@@ -803,6 +810,12 @@ router.post(
     }
     const { comment } = reopenSchema.parse(req.body || {});
     const report = await buildAndCheck(req.params.id, req.user);
+    if (report.status === 'APPROVED' && req.user.role !== 'SUPER_ADMIN') {
+      throw new HttpError(
+        403,
+        'This report is approved and is view only. Only the Super Admin can reopen an approved report.'
+      );
+    }
 
     await prisma.reportCard.update({
       where: { id: report.id, campusId: req.user.campusId },
@@ -835,8 +848,14 @@ router.patch(
     if (!canApprove(req.user)) {
       throw new HttpError(403, 'Only the DOS, Head Teacher or Super Admin can edit grades from here.');
     }
-    const { marks } = marksSchema.parse(req.body);
+    const { marks, conductScore } = marksSchema.parse(req.body);
     const report = await buildAndCheck(req.params.id, req.user);
+    if (report.status === 'APPROVED' && req.user.role !== 'SUPER_ADMIN') {
+      throw new HttpError(
+        403,
+        'This report is approved and is view only. Only the Super Admin can change marks after approval.'
+      );
+    }
     const settings = await getSettings(req.user.campusId);
     if (!isTermOpen(settings, report.year, report.term)) {
       throw new HttpError(
@@ -890,11 +909,16 @@ router.patch(
       );
     }
 
+    const conduct =
+      conductScore === undefined ? undefined : nullableNumber(conductScore);
+    if (conduct !== undefined && conduct !== null && (conduct < 0 || conduct > 40)) {
+      throw new HttpError(400, 'Conduct must be between 0 and 40.');
+    }
+
     await prisma.$transaction(async (tx) => {
       for (const entry of marks) {
         const subject = subjectMap.get(entry.subjectId);
         if (!subject) continue;
-
         const ca = nullableNumber(entry.caScore);
         const midterm = nullableNumber(entry.midtermScore);
         const exam = nullableNumber(entry.examScore);
@@ -939,12 +963,19 @@ router.patch(
       }
     });
 
+    if (conduct !== undefined) {
+      await prisma.reportCard.update({
+        where: { id: report.id, campusId: req.user.campusId },
+        data: { campusId: req.user.campusId, conductScore: conduct }
+      });
+    }
+
     await writeAudit(req, {
       action: 'UPDATE',
       entity: 'Mark',
       entityId: report.id,
       description: `Edited grades for ${report.student.firstName} ${report.student.lastName} (${report.term} ${report.year}).`,
-      after: { marks }
+      after: { marks, ...(conduct !== undefined ? { conductScore: conduct } : {}) }
     });
 
     res.json({ message: 'Grades updated.' });
@@ -1217,6 +1248,12 @@ router.post(
     });
     const matching = cards.filter((card) => cardType(card) === data.type);
     if (!matching.length) throw new HttpError(404, 'No report cards found for the selected filters.');
+    if (req.user.role !== 'SUPER_ADMIN' && matching.some((card) => card.status === 'APPROVED')) {
+      throw new HttpError(
+        403,
+        'Approved reports are view only. Only the Super Admin can reject reports after approval.'
+      );
+    }
 
     const groups = new Map();
     for (const card of matching) {

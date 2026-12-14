@@ -223,7 +223,7 @@ export default function Approvals() {
                             )}
                           </button>
                         ) : null}
-                        {canReject && report.status !== 'DRAFT' ? (
+                        {canReject && report.status !== 'DRAFT' && (report.status !== 'APPROVED' || user.role === 'SUPER_ADMIN') ? (
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-brand"

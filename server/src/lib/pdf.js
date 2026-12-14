@@ -130,6 +130,11 @@ function studentPanel(doc, payload, y) {
   const level = payload.level || '';
   const sectionName = level === 'NURSERY' ? 'PRE-PRIMARY' : 'PRIMARY';
   const levelText = ['NURSERY', 'LOWER_PRIMARY', 'UPPER_PRIMARY'].includes(level) ? sectionName : (level || sectionName);
+  const conduct = payload.conductScore;
+  const conductText =
+    conduct === null || conduct === undefined || conduct === ''
+      ? '-'
+      : `${formatScore(conduct)} / 40`;
   const rows = [
     ['Names:', payload.student?.fullName || payload.student?.name || '-', 'Academic Year:', yearLabel],
     [
@@ -138,10 +143,11 @@ function studentPanel(doc, payload, y) {
       'Level:',
       levelText
     ],
-    ['Class:', payload.className || payload.student?.className || '-', 'Combination:', sectionName]
+    ['Class:', payload.className || payload.student?.className || '-', 'Combination:', sectionName],
+    ['Conduct:', conductText, 'Report:', payload.typeLabel || '-']
   ];
 
-  const height = 62;
+  const height = 80;
   doc.rect(PAGE.margin, y, PAGE.contentWidth, height).lineWidth(0.8).stroke(COLORS.ink);
   const colWidth = PAGE.contentWidth / 2;
   const valueOffset = 124;

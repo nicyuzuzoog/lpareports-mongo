@@ -33,7 +33,9 @@ const recordSchema = z.object({
   examScore: z.union([z.number(), z.string(), z.null()]).optional(),
   competency: z.string().trim().max(80).optional().nullable(),
   remark: z.string().trim().max(120).optional().nullable(),
-  reason: z.string().trim().max(120).optional().nullable()
+  reason: z.string().trim().max(120).optional().nullable(),
+  // Conduct is per report card, out of 40, and is not part of the subject total.
+  conductScore: z.union([z.number(), z.string(), z.null()]).optional()
 });
 
 const bulkSchema = z.object({
@@ -128,6 +130,8 @@ router.get(
           fullName: [student.firstName, student.otherNames, student.lastName].filter(Boolean).join(' '),
           reportCardId: card?.id || null,
           reportStatus: statusByStudent.get(student.id) || null,
+          termStatus: card?.status || null,
+          conductScore: card?.conductScore ?? null,
           mark: mark
             ? {
                 id: mark.id,
@@ -218,6 +222,23 @@ router.post(
     }
 
     if (
+      req.user.role !== 'SUPER_ADMIN' &&
+      data.records.some((record) =>
+        existingCards.some(
+          (card) =>
+            card.studentId === record.studentId &&
+            (!card.type || card.type === 'TERM') &&
+            card.status === 'APPROVED'
+        )
+      )
+    ) {
+      throw new HttpError(
+        403,
+        'One or more term reports are approved and are view only. Only the Super Admin can change marks after approval.'
+      );
+    }
+
+    if (
       req.user.role === 'TEACHER' &&
       data.records.some((record) => {
         const status = statusByStudent.get(record.studentId);
@@ -249,16 +270,18 @@ router.post(
       const ca = nullableNumber(record.caScore);
       const midterm = nullableNumber(record.midtermScore);
       const exam = nullableNumber(record.examScore);
+      const conduct = nullableNumber(record.conductScore);
       return (
         (ca !== null && (ca < 0 || ca > caMax)) ||
         (midterm !== null && (midterm < 0 || midterm > 100)) ||
-        (exam !== null && (exam < 0 || exam > examMax))
+        (exam !== null && (exam < 0 || exam > examMax)) ||
+        (conduct !== null && (conduct < 0 || conduct > 40))
       );
     });
     if (invalidScore) {
       throw new HttpError(
         400,
-        `Coursework must be between 0 and ${caMax}, exam between 0 and ${examMax}, mid-term between 0 and 100.`
+        `Coursework must be between 0 and ${caMax}, exam between 0 and ${examMax}, mid-term between 0 and 100, conduct between 0 and 40.`
       );
     }
 
@@ -306,6 +329,14 @@ router.post(
             }
           });
           card = created;
+        }
+
+        if (record.conductScore !== undefined) {
+          const conduct = nullableNumber(record.conductScore);
+          await tx.reportCard.update({
+            where: { id: card.id },
+            data: { campusId: req.user.campusId, conductScore: conduct }
+          });
         }
 
         const caScore = nullableNumber(record.caScore);

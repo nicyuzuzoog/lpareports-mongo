@@ -39,6 +39,7 @@ export default function Reports() {
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(null);
   const [rejecting, setRejecting] = useState(false);
+  const [approving, setApproving] = useState(null);
   const [missingLoading, setMissingLoading] = useState(false);
   const [missingData, setMissingData] = useState(null);
 
@@ -198,6 +199,20 @@ export default function Reports() {
       toast(err.message, 'danger');
     } finally {
       setDownloading(null);
+    }
+  };
+
+  const approveOne = async (report) => {
+    if (!window.confirm(`Approve ${report.student.fullName}'s report?`)) return;
+    setApproving(report.id);
+    try {
+      await api.post(`/reports/${report.id}/approve`);
+      toast('Report approved. Marks are now view only.');
+      load();
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setApproving(null);
     }
   };
 
@@ -393,6 +408,21 @@ export default function Reports() {
                         <Link to={`/reports/${report.id}`} className="btn btn-sm btn-outline-brand" title="Open report">
                           <i className="bi bi-eye" />
                         </Link>
+                        {canGenerate && report.status !== 'APPROVED' ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-accent"
+                            title="Approve report"
+                            onClick={() => approveOne(report)}
+                            disabled={approving === report.id}
+                          >
+                            {approving === report.id ? (
+                              <span className="spinner-border spinner-border-sm" />
+                            ) : (
+                              <i className="bi bi-patch-check" />
+                            )}
+                          </button>
+                        ) : null}
                         {canDownload ? (
                           <button
                             type="button"

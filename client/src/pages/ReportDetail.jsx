@@ -38,6 +38,7 @@ export default function ReportDetail() {
   const [busy, setBusy] = useState(null);
   const [gradesOpen, setGradesOpen] = useState(false);
   const [grades, setGrades] = useState([]);
+  const [conductScore, setConductScore] = useState('');
   const [subjects, setSubjects] = useState([]);
   const [weights, setWeights] = useState({ coursework: 40, exam: 60 });
   const [termStatus, setTermStatus] = useState({});
@@ -47,7 +48,9 @@ export default function ReportDetail() {
   const canDownload = ['SUPER_ADMIN', 'HEAD_TEACHER'].includes(user.role);
   const canDelete = (user.role === 'SUPER_ADMIN' || user.canDelete) && user.role !== 'DOS';
   const termClosed = termStatus?.[String(report?.year)]?.[report?.term] === 'CLOSED';
-  const canEditGrades = canApprove && !termClosed;
+  // Approved reports are view only for everyone except the Super Admin.
+  const canEditGrades =
+    canApprove && !termClosed && (report?.status !== 'APPROVED' || user.role === 'SUPER_ADMIN');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -98,6 +101,7 @@ export default function ReportDetail() {
   };
 
   const openGrades = () => {
+    setConductScore(report.conductScore ?? '');
     setGrades(
       (report.marks || []).map((mark) => {
         const subjectId =
@@ -156,7 +160,10 @@ export default function ReportDetail() {
     }
     setBusy('grades');
     try {
-      await api.patch(`/reports/${id}/marks`, { marks: payloadMarks });
+      await api.patch(`/reports/${id}/marks`, {
+        conductScore: conductScore === '' ? null : Number(conductScore),
+        marks: payloadMarks
+      });
       toast('Grades updated.');
       setGradesOpen(false);
       await load();
@@ -282,7 +289,7 @@ export default function ReportDetail() {
               Approve
             </button>
           ) : null}
-          {canReject && report.status !== 'DRAFT' ? (
+          {canReject && report.status !== 'DRAFT' && (report.status !== 'APPROVED' || user.role === 'SUPER_ADMIN') ? (
             <button
               type="button"
               className="btn btn-outline-brand"
@@ -342,6 +349,11 @@ export default function ReportDetail() {
             <i className="bi bi-trophy" /> Position {classPosition(position, outOf)}
           </span>
         ) : null}
+        {report.conductScore !== null && report.conductScore !== undefined ? (
+          <span className="term-pill">
+            <i className="bi bi-person-check" /> Conduct {report.conductScore} / 40
+          </span>
+        ) : null}
       </div>
 
       <div className="report-wrap">
@@ -367,6 +379,23 @@ export default function ReportDetail() {
         }
       >
         <form id="grades-form" onSubmit={saveGrades}>
+          <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <label className="form-label fw-650 mb-0" htmlFor="conduct-score">Conduct</label>
+            <input
+              id="conduct-score"
+              type="number"
+              min="0"
+              max="40"
+              step="1"
+              className="form-control form-control-sm score-input"
+              style={{ maxWidth: 110 }}
+              value={conductScore}
+              onChange={(event) => setConductScore(event.target.value)}
+            />
+            <span className="text-muted-2" style={{ fontSize: '0.76rem' }}>
+              out of 40 — not included in total, average or position
+            </span>
+          </div>
           <div className="table-responsive">
             <table className="table-clean">
               <thead>
