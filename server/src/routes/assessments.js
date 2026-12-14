@@ -266,23 +266,33 @@ router.post(
     };
 
     const { caMax, examMax } = subjectMaxesForLevel(subject, schoolClass.level);
-    const invalidScore = data.records.find((record) => {
+    for (const record of data.records) {
+      const studentName = studentNames.get(record.studentId) || 'A student';
       const ca = nullableNumber(record.caScore);
       const midterm = nullableNumber(record.midtermScore);
       const exam = nullableNumber(record.examScore);
-      const conduct = nullableNumber(record.conductScore);
-      return (
-        (ca !== null && (ca < 0 || ca > caMax)) ||
-        (midterm !== null && (midterm < 0 || midterm > 100)) ||
-        (exam !== null && (exam < 0 || exam > examMax)) ||
-        (conduct !== null && (conduct < 0 || conduct > 40))
-      );
-    });
-    if (invalidScore) {
-      throw new HttpError(
-        400,
-        `Coursework must be between 0 and ${caMax}, exam between 0 and ${examMax}, mid-term between 0 and 100, conduct between 0 and 40.`
-      );
+      const conduct = record.conductScore === undefined ? null : nullableNumber(record.conductScore);
+      if (record.caScore !== undefined && record.caScore !== null && record.caScore !== '' && ca === null) {
+        throw new HttpError(400, `Invalid coursework mark for ${studentName}.`);
+      }
+      if (record.examScore !== undefined && record.examScore !== null && record.examScore !== '' && exam === null) {
+        throw new HttpError(400, `Invalid exam mark for ${studentName}.`);
+      }
+      if (record.conductScore !== undefined && record.conductScore !== null && record.conductScore !== '' && conduct === null) {
+        throw new HttpError(400, `Invalid conduct score for ${studentName}.`);
+      }
+      if (ca !== null && (ca < 0 || ca > caMax)) {
+        throw new HttpError(400, `Coursework for ${studentName} must be between 0 and ${caMax}.`);
+      }
+      if (exam !== null && (exam < 0 || exam > examMax)) {
+        throw new HttpError(400, `Exam for ${studentName} must be between 0 and ${examMax}.`);
+      }
+      if (midterm !== null && (midterm < 0 || midterm > 100)) {
+        throw new HttpError(400, `Mid-term for ${studentName} must be between 0 and 100.`);
+      }
+      if (record.conductScore !== undefined && conduct !== null && (conduct < 0 || conduct > 40)) {
+        throw new HttpError(400, `Conduct for ${studentName} must be between 0 and 40.`);
+      }
     }
 
     const missingReasonStudents = data.records
