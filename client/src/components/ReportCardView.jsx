@@ -283,7 +283,11 @@ export default function ReportCardView({ report }) {
                 {isMidterm ? null : <td className="fw-bold">-</td>}
                 {isMidterm ? null : <td className="fw-bold">{score(summary.totalMarks)}</td>}
                 <td className="fw-bold">{dash(summary.grade)}</td>
-                <td className="fw-bold">{summary.passPercentage === null || summary.passPercentage === undefined ? '—' : `${summary.passPercentage}%`}</td>
+                <td className="fw-bold">{(() => {
+                  const graded = marks.filter((m) => m.passed !== null && m.passed !== undefined);
+                  if (!graded.length) return '—';
+                  return graded.every((m) => m.passed) ? 'PASS' : 'FAIL';
+                })()}</td>
               </tr>
             ) : null}
           </tbody>
@@ -339,17 +343,46 @@ export default function ReportCardView({ report }) {
         <span style={{ fontWeight: 700, fontSize: 13 }}>{score(report.conductScore ?? 40)} / 40</span>
       </div>
 
-      <div className="report-signatures">
-        <div className="report-signature">
-          <div className="line">
-            <div className="name">{report.classTeacherName || ''}</div>
-            <div className="role">Class Teacher</div>
+      <div style={{ border: '1px solid #111', borderTop: 0, padding: '8px 10px', fontSize: 10.5 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isAnnual ? '1fr 1fr' : '1fr 1fr 1fr', gap: 16 }}>
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: 4, textTransform: 'uppercase', fontSize: 9.5 }}>Class Teacher</div>
+            <div style={{ minHeight: 18 }}>{report.classTeacherName || ''}</div>
+            <div style={{ marginTop: 6, color: '#444' }}>
+              <span style={{ fontWeight: 600 }}>Comment: </span>
+              <span>{report.teacherComment || '—'}</span>
+            </div>
+            <div style={{ marginTop: 10, borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
           </div>
-        </div>
-        <div className="report-signature">
-          <div className="line">
-            <div className="name">{school.headTeacherName || ''}</div>
-            <div className="role">Head Teacher</div>
+
+          {!isAnnual ? (
+            <div>
+              <div style={{ fontWeight: 700, marginBottom: 4, textTransform: 'uppercase', fontSize: 9.5 }}>Parent / Guardian</div>
+              <div style={{ minHeight: 18, color: '#555' }}>Name: ____________________</div>
+              <div style={{ marginTop: 6, color: '#444' }}>
+                <span style={{ fontWeight: 600 }}>Comment: </span>
+                <span>________________________</span>
+              </div>
+              <div style={{ marginTop: 10, borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
+            </div>
+          ) : null}
+
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: 4, textTransform: 'uppercase', fontSize: 9.5 }}>Head Teacher</div>
+            <div style={{ minHeight: 18 }}>{school.headTeacherName || ''}</div>
+            {!isAnnual ? (
+              <div style={{ marginTop: 14, fontWeight: 700, fontSize: 10, letterSpacing: 0.2 }}>
+                Verified by Headteacher
+              </div>
+            ) : (
+              <>
+                <div style={{ marginTop: 6, color: '#444' }}>
+                  <span style={{ fontWeight: 600 }}>Comment: </span>
+                  <span>{report.headComment || '—'}</span>
+                </div>
+                <div style={{ marginTop: 10, borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature &amp; Stamp</div>
+              </>
+            )}
           </div>
         </div>
       </div>

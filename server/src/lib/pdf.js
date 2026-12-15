@@ -303,10 +303,12 @@ function subjectTable(doc, payload, startY) {
   });
 
   const summary = payload.summary || {};
-  const passPct = summary.passPercentage == null ? '-' : `${formatScore(summary.passPercentage)}%`;
+  // Overall result shown as words, not a percentage pass rate.
+  const graded = marks.filter((m) => m.passed !== null && m.passed !== undefined);
+  const overallResult = graded.length ? (graded.every((m) => m.passed) ? 'PASS' : 'FAIL') : '-';
   const totalsRow = isMidterm
-    ? ['TOTAL', '', formatScore(summary.expectedTotalMarks), formatScore(summary.totalMarks), summary.grade ?? '-', passPct]
-    : ['TOTAL', '', formatScore(summary.expectedTotalMarks), '-', '-', formatScore(summary.totalMarks), summary.grade ?? '-', passPct];
+    ? ['TOTAL', '', formatScore(summary.expectedTotalMarks), formatScore(summary.totalMarks), summary.grade ?? '-', overallResult]
+    : ['TOTAL', '', formatScore(summary.expectedTotalMarks), '-', '-', formatScore(summary.totalMarks), summary.grade ?? '-', overallResult];
   doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).fill('#d9d9d9');
   doc.rect(PAGE.margin, y, PAGE.contentWidth, ROW_HEIGHT).lineWidth(0.5).stroke(COLORS.ink);
   totalsRow.forEach((value, columnIndex) => {
@@ -335,9 +337,8 @@ function subjectTable(doc, payload, startY) {
 }
 
 /**
- * Average, class position, total marks and pass rate for primary term and
- * mid-term cards. These numbers were being dropped from the PDF even though
- * the web report and the API summary still calculate them.
+ * Average, class position and total marks for primary term and mid-term cards.
+ * (Pass rate percentage removed by request; overall result is shown as PASS/FAIL in the table.)
  */
 function primarySummary(doc, payload, y) {
   const summary = payload.summary || {};
@@ -349,8 +350,7 @@ function primarySummary(doc, payload, y) {
       summary.totalMarks === null || summary.totalMarks === undefined
         ? '-'
         : `${formatScore(summary.totalMarks)} / ${formatScore(summary.expectedTotalMarks)}`
-    ],
-    ['PASS RATE', summary.passPercentage === null || summary.passPercentage === undefined ? '-' : `${formatScore(summary.passPercentage)}%`]
+    ]
   ];
 
   const height = 42;
@@ -512,29 +512,66 @@ function annualTable(doc, payload, startY) {
 }
 
 function signatures(doc, payload, settings) {
-  const y = 732;
-  const columnWidth = PAGE.contentWidth / 2;
+  const isAnnual = payload.type === 'ANNUAL';
+  const y = 700;
+  const gap = 14;
+  const cols = isAnnual ? 2 : 3;
+  const columnWidth = (PAGE.contentWidth - gap * (cols - 1)) / cols;
   const school = payload.school || {};
   const headName = school.headTeacherName || settings?.headTeacherName || '';
   const classTeacher = payload.classTeacherName || '';
 
-  [0, 1].forEach((index) => {
-    const x = PAGE.margin + index * columnWidth;
-    doc.moveTo(x + 4, y).lineTo(x + columnWidth - 20, y).lineWidth(0.6).stroke(COLORS.ink);
-  });
+  const blocks = [
+    {
+      title: 'Class Teacher',
+      name: classTeacher,
+      comment: payload.teacherComment || '-',
+      showSignature: true
+    },
+    ...(!isAnnual
+      ? [
+          {
+            title: 'Parent / Guardian',
+            name: 'Name: ____________________',
+            comment: '________________________',
+            showSignature: true,
+            nameMuted: true
+          }
+        ]
+      : []),
+    {
+      title: 'Head Teacher',
+      name: headName,
+      comment: payload.headComment || '-',
+      showSignature: isAnnual,
+      verified: !isAnnual
+    }
+  ];
 
-  doc.font('Helvetica-Bold').fontSize(8.4).fillColor(COLORS.ink)
-    .text(`Class Teacher: ${classTeacher}`, PAGE.margin + 4, y + 5, {
-      width: columnWidth - 24,
-      lineBreak: false,
-      ellipsis: true
-    });
-  doc.font('Helvetica-Bold').fontSize(8.4).fillColor(COLORS.ink)
-    .text(`Head Teacher: ${headName}`, PAGE.margin + columnWidth + 4, y + 5, {
-      width: columnWidth - 24,
-      lineBreak: false,
-      ellipsis: true
-    });
+  blocks.forEach((block, index) => {
+    const x = PAGE.margin + index * (columnWidth + gap);
+    doc.rect(x, y, columnWidth, 62).lineWidth(0.6).stroke(COLORS.ink);
+    doc.font('Helvetica-Bold').fontSize(7.8).fillColor(COLORS.ink)
+      .text(block.title.toUpperCase(), x + 5, y + 5, { width: columnWidth - 10, lineBreak: false });
+    doc.font('Helvetica').fontSize(7.8).fillColor(block.nameMuted ? COLORS.muted : COLORS.ink)
+      .text(block.name || '-', x + 5, y + 18, { width: columnWidth - 10, lineBreak: false, ellipsis: true });
+
+    if (block.verified) {
+      doc.font('Helvetica-Bold').fontSize(8.2).fillColor(COLORS.ink)
+        .text('Verified by Headteacher', x + 5, y + 38, { width: columnWidth - 10, lineBreak: false });
+      return;
+    }
+
+    doc.font('Helvetica').fontSize(7.2).fillColor(COLORS.muted)
+      .text('Comment:', x + 5, y + 32, { width: 42, lineBreak: false });
+    doc.font('Helvetica').fontSize(7.4).fillColor(COLORS.ink)
+      .text(String(block.comment || '-'), x + 45, y + 32, { width: columnWidth - 50, lineBreak: false, ellipsis: true });
+    if (block.showSignature) {
+      doc.moveTo(x + 5, y + 54).lineTo(x + columnWidth - 8, y + 54).lineWidth(0.5).stroke(COLORS.muted);
+      doc.font('Helvetica').fontSize(6.8).fillColor(COLORS.muted)
+        .text('Signature', x + 5, y + 55, { width: columnWidth - 10, lineBreak: false });
+    }
+  });
 }
 
 function footer(doc, payload) {
