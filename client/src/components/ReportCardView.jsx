@@ -343,7 +343,7 @@ export default function ReportCardView({ report }) {
         <span style={{ fontWeight: 700, fontSize: 13 }}>{score(report.conductScore ?? 40)} / 40</span>
       </div>
 
-      <div style={{ marginTop: 14, marginBottom: 4 }}>
+      <div style={{ marginTop: 6, marginBottom: 2 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5, tableLayout: 'fixed' }}>
           <thead>
             <tr>
@@ -352,7 +352,7 @@ export default function ReportCardView({ report }) {
                   key={label}
                   style={{
                     border: '1px solid #111',
-                    padding: '7px 8px',
+                    padding: '6px 8px',
                     textAlign: 'left',
                     fontSize: 9.5,
                     fontWeight: 700,
@@ -368,29 +368,29 @@ export default function ReportCardView({ report }) {
           </thead>
           <tbody>
             <tr>
-              <td style={{ border: '1px solid #111', padding: '8px 8px', verticalAlign: 'top', height: 36 }}>
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 32 }}>
                 <span style={{ color: '#555' }}>Name: </span>
                 <span style={{ fontWeight: 600 }}>{report.classTeacherName || '—'}</span>
               </td>
-              <td style={{ border: '1px solid #111', padding: '8px 8px', verticalAlign: 'top', height: 36, color: '#555' }}>
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 32, color: '#555' }}>
                 Name: ____________________
               </td>
             </tr>
             <tr>
-              <td style={{ border: '1px solid #111', padding: '8px 8px', verticalAlign: 'top', height: 40 }}>
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 36 }}>
                 <span style={{ color: '#555', fontWeight: 600 }}>Comment: </span>
                 <span>{report.teacherComment || '—'}</span>
               </td>
-              <td style={{ border: '1px solid #111', padding: '8px 8px', verticalAlign: 'top', height: 40, color: '#555' }}>
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 36, color: '#555' }}>
                 <span style={{ fontWeight: 600 }}>Comment: </span>
                 <span>________________________</span>
               </td>
             </tr>
             <tr>
-              <td style={{ border: '1px solid #111', padding: '12px 8px 6px', verticalAlign: 'bottom', height: 36 }}>
+              <td style={{ border: '1px solid #111', padding: '10px 8px 5px', verticalAlign: 'bottom', height: 32 }}>
                 <div style={{ borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
               </td>
-              <td style={{ border: '1px solid #111', padding: '12px 8px 6px', verticalAlign: 'bottom', height: 36 }}>
+              <td style={{ border: '1px solid #111', padding: '10px 8px 5px', verticalAlign: 'bottom', height: 32 }}>
                 <div style={{ borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
               </td>
             </tr>
@@ -400,7 +400,7 @@ export default function ReportCardView({ report }) {
 
       <div className="report-foot" style={{ flexDirection: 'column', gap: 4, alignItems: 'center', marginTop: 6 }}>
         <span style={{ fontWeight: 700, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: 0.4 }}>
-          Verified by Head Teacher
+          Verified by Head Teacher: {school.headTeacherName || '—'}
         </span>
         {bandOnly ? (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 18 }}>

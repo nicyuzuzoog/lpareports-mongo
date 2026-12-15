@@ -518,8 +518,8 @@ function signatures(doc, payload) {
     { title: 'Parent / Guardian', name: '____________________', comment: '________________________', muted: true }
   ];
 
-  // Place the table in the lower body area (above footer), not on top of footer.
-  const y = 660;
+  // Place the table in the lower body area (above footer), close to marks/summary.
+  const y = 640;
   const colW = PAGE.contentWidth / columns.length;
   const xs = columns.map((_, i) => PAGE.margin + i * colW);
   const headerH = 18;
@@ -568,8 +568,9 @@ function footer(doc, payload) {
   const y = PAGE.height - 78;
   doc.moveTo(PAGE.margin, y).lineTo(PAGE.margin + PAGE.contentWidth, y)
     .lineWidth(0.4).stroke(COLORS.line);
+  const headName = payload.school?.headTeacherName || '-';
   doc.font('Helvetica-Bold').fontSize(8.2).fillColor(COLORS.ink)
-    .text('Verified by Head Teacher', PAGE.margin, y + 6, {
+    .text(`Verified by Head Teacher: ${headName}`, PAGE.margin, y + 6, {
       width: PAGE.contentWidth,
       align: 'center',
       lineBreak: false
