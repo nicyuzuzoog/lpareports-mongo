@@ -513,7 +513,8 @@ function annualTable(doc, payload, startY) {
 
 function signatures(doc, payload, settings) {
   const isAnnual = payload.type === 'ANNUAL';
-  const y = 700;
+  const y = 706;
+  const h = 56;
   const gap = 14;
   const cols = isAnnual ? 2 : 3;
   const columnWidth = (PAGE.contentWidth - gap * (cols - 1)) / cols;
@@ -550,7 +551,7 @@ function signatures(doc, payload, settings) {
 
   blocks.forEach((block, index) => {
     const x = PAGE.margin + index * (columnWidth + gap);
-    doc.rect(x, y, columnWidth, 62).lineWidth(0.6).stroke(COLORS.ink);
+    doc.rect(x, y, columnWidth, h).lineWidth(0.6).stroke(COLORS.ink);
     doc.font('Helvetica-Bold').fontSize(7.8).fillColor(COLORS.ink)
       .text(block.title.toUpperCase(), x + 5, y + 5, { width: columnWidth - 10, lineBreak: false });
     doc.font('Helvetica').fontSize(7.8).fillColor(block.nameMuted ? COLORS.muted : COLORS.ink)
@@ -563,13 +564,13 @@ function signatures(doc, payload, settings) {
     }
 
     doc.font('Helvetica').fontSize(7.2).fillColor(COLORS.muted)
-      .text('Comment:', x + 5, y + 32, { width: 42, lineBreak: false });
+      .text('Comment:', x + 5, y + 31, { width: 42, lineBreak: false });
     doc.font('Helvetica').fontSize(7.4).fillColor(COLORS.ink)
-      .text(String(block.comment || '-'), x + 45, y + 32, { width: columnWidth - 50, lineBreak: false, ellipsis: true });
+      .text(String(block.comment || '-'), x + 45, y + 31, { width: columnWidth - 50, lineBreak: false, ellipsis: true });
     if (block.showSignature) {
-      doc.moveTo(x + 5, y + 54).lineTo(x + columnWidth - 8, y + 54).lineWidth(0.5).stroke(COLORS.muted);
+      doc.moveTo(x + 5, y + 48).lineTo(x + columnWidth - 8, y + 48).lineWidth(0.5).stroke(COLORS.muted);
       doc.font('Helvetica').fontSize(6.8).fillColor(COLORS.muted)
-        .text('Signature', x + 5, y + 55, { width: columnWidth - 10, lineBreak: false });
+        .text('Signature', x + 5, y + 49, { width: columnWidth - 10, lineBreak: false });
     }
   });
 }
