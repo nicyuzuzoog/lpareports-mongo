@@ -343,48 +343,90 @@ export default function ReportCardView({ report }) {
         <span style={{ fontWeight: 700, fontSize: 13 }}>{score(report.conductScore ?? 40)} / 40</span>
       </div>
 
-      <div style={{ border: '1px solid #111', borderTop: 0, padding: '8px 10px', fontSize: 10.5 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: isAnnual ? '1fr 1fr' : '1fr 1fr 1fr', gap: 16 }}>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: 4, textTransform: 'uppercase', fontSize: 9.5 }}>Class Teacher</div>
-            <div style={{ minHeight: 18 }}>{report.classTeacherName || ''}</div>
-            <div style={{ marginTop: 6, color: '#444' }}>
-              <span style={{ fontWeight: 600 }}>Comment: </span>
-              <span>{report.teacherComment || '—'}</span>
-            </div>
-            <div style={{ marginTop: 10, borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
-          </div>
-
-          {!isAnnual ? (
-            <div>
-              <div style={{ fontWeight: 700, marginBottom: 4, textTransform: 'uppercase', fontSize: 9.5 }}>Parent / Guardian</div>
-              <div style={{ minHeight: 18, color: '#555' }}>Name: ____________________</div>
-              <div style={{ marginTop: 6, color: '#444' }}>
-                <span style={{ fontWeight: 600 }}>Comment: </span>
-                <span>________________________</span>
-              </div>
-              <div style={{ marginTop: 10, borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
-            </div>
-          ) : null}
-
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: 4, textTransform: 'uppercase', fontSize: 9.5 }}>Head Teacher</div>
-            <div style={{ minHeight: 18 }}>{school.headTeacherName || ''}</div>
-            {!isAnnual ? (
-              <div style={{ marginTop: 14, fontWeight: 700, fontSize: 10, letterSpacing: 0.2 }}>
-                Verified by Headteacher
-              </div>
-            ) : (
-              <>
-                <div style={{ marginTop: 6, color: '#444' }}>
+      <div style={{ marginTop: 10, marginBottom: 6 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5, tableLayout: 'fixed' }}>
+          <thead>
+            <tr>
+              {[
+                'Class Teacher',
+                ...(!isAnnual ? ['Parent / Guardian'] : []),
+                'Head Teacher'
+              ].map((label) => (
+                <th
+                  key={label}
+                  style={{
+                    border: '1px solid #111',
+                    padding: '6px 8px',
+                    textAlign: 'left',
+                    fontSize: 9.5,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.3,
+                    background: '#f5f5f5'
+                  }}
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 34 }}>
+                <span style={{ color: '#555' }}>Name: </span>
+                <span style={{ fontWeight: 600 }}>{report.classTeacherName || '—'}</span>
+              </td>
+              {!isAnnual ? (
+                <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 34, color: '#555' }}>
+                  Name: ____________________
+                </td>
+              ) : null}
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 34 }}>
+                <span style={{ color: '#555' }}>Name: </span>
+                <span style={{ fontWeight: 600 }}>{school.headTeacherName || '—'}</span>
+              </td>
+            </tr>
+            <tr>
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 38 }}>
+                <span style={{ color: '#555', fontWeight: 600 }}>Comment: </span>
+                <span>{report.teacherComment || '—'}</span>
+              </td>
+              {!isAnnual ? (
+                <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 38, color: '#555' }}>
                   <span style={{ fontWeight: 600 }}>Comment: </span>
-                  <span>{report.headComment || '—'}</span>
-                </div>
-                <div style={{ marginTop: 10, borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature &amp; Stamp</div>
-              </>
-            )}
-          </div>
-        </div>
+                  <span>________________________</span>
+                </td>
+              ) : null}
+              <td style={{ border: '1px solid #111', padding: '7px 8px', verticalAlign: 'top', height: 38 }}>
+                {!isAnnual ? (
+                  <span style={{ fontWeight: 700, color: '#111' }}>Verified by Headteacher</span>
+                ) : (
+                  <>
+                    <span style={{ color: '#555', fontWeight: 600 }}>Comment: </span>
+                    <span>{report.headComment || '—'}</span>
+                  </>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td style={{ border: '1px solid #111', padding: '10px 8px 6px', verticalAlign: 'bottom', height: 34 }}>
+                <div style={{ borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
+              </td>
+              {!isAnnual ? (
+                <td style={{ border: '1px solid #111', padding: '10px 8px 6px', verticalAlign: 'bottom', height: 34 }}>
+                  <div style={{ borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature</div>
+                </td>
+              ) : null}
+              <td style={{ border: '1px solid #111', padding: '10px 8px 6px', verticalAlign: 'bottom', height: 34 }}>
+                {!isAnnual ? (
+                  <div style={{ fontSize: 9, color: '#666', fontStyle: 'italic' }}>No signature required</div>
+                ) : (
+                  <div style={{ borderTop: '1px solid #777', paddingTop: 3, fontSize: 9, color: '#555' }}>Signature &amp; Stamp</div>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <div className="report-foot" style={{ flexDirection: 'column', gap: 2, alignItems: 'center' }}>

@@ -513,65 +513,101 @@ function annualTable(doc, payload, startY) {
 
 function signatures(doc, payload, settings) {
   const isAnnual = payload.type === 'ANNUAL';
-  const y = 706;
-  const h = 56;
-  const gap = 14;
-  const cols = isAnnual ? 2 : 3;
-  const columnWidth = (PAGE.contentWidth - gap * (cols - 1)) / cols;
   const school = payload.school || {};
   const headName = school.headTeacherName || settings?.headTeacherName || '';
   const classTeacher = payload.classTeacherName || '';
 
-  const blocks = [
+  const columns = [
     {
       title: 'Class Teacher',
-      name: classTeacher,
+      name: classTeacher || '-',
       comment: payload.teacherComment || '-',
-      showSignature: true
+      signature: 'Signature'
     },
     ...(!isAnnual
       ? [
           {
             title: 'Parent / Guardian',
-            name: 'Name: ____________________',
+            name: '____________________',
             comment: '________________________',
-            showSignature: true,
-            nameMuted: true
+            signature: 'Signature',
+            muted: true
           }
         ]
       : []),
     {
       title: 'Head Teacher',
-      name: headName,
-      comment: payload.headComment || '-',
-      showSignature: isAnnual,
+      name: headName || '-',
+      comment: isAnnual ? (payload.headComment || '-') : 'Verified by Headteacher',
+      signature: isAnnual ? 'Signature & Stamp' : '',
       verified: !isAnnual
     }
   ];
 
-  blocks.forEach((block, index) => {
-    const x = PAGE.margin + index * (columnWidth + gap);
-    doc.rect(x, y, columnWidth, h).lineWidth(0.6).stroke(COLORS.ink);
+  const y = 684;
+  const colW = PAGE.contentWidth / columns.length;
+  const xs = columns.map((_, i) => PAGE.margin + i * colW);
+  const headerH = 18;
+  const rowH = 20;
+  const rows = [
+    { key: 'name', label: 'Name' },
+    { key: 'comment', label: 'Comment' },
+    { key: 'signature', label: 'Signature' }
+  ];
+  const tableH = headerH + rowH * rows.length;
+
+  // Outer border
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, tableH).lineWidth(0.7).stroke(COLORS.ink);
+
+  // Header row
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).fill('#efefef');
+  doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.7).stroke(COLORS.ink);
+  columns.forEach((col, i) => {
+    if (i > 0) {
+      doc.moveTo(xs[i], y).lineTo(xs[i], y + tableH).lineWidth(0.5).stroke(COLORS.ink);
+    }
     doc.font('Helvetica-Bold').fontSize(7.8).fillColor(COLORS.ink)
-      .text(block.title.toUpperCase(), x + 5, y + 5, { width: columnWidth - 10, lineBreak: false });
-    doc.font('Helvetica').fontSize(7.8).fillColor(block.nameMuted ? COLORS.muted : COLORS.ink)
-      .text(block.name || '-', x + 5, y + 18, { width: columnWidth - 10, lineBreak: false, ellipsis: true });
+      .text(col.title.toUpperCase(), xs[i] + 5, y + 5, {
+        width: colW - 10,
+        align: 'left',
+        lineBreak: false,
+        ellipsis: true
+      });
+  });
 
-    if (block.verified) {
-      doc.font('Helvetica-Bold').fontSize(8.2).fillColor(COLORS.ink)
-        .text('Verified by Headteacher', x + 5, y + 38, { width: columnWidth - 10, lineBreak: false });
-      return;
-    }
+  // Body rows
+  rows.forEach((row, rIndex) => {
+    const rowY = y + headerH + rIndex * rowH;
+    doc.moveTo(PAGE.margin, rowY).lineTo(PAGE.margin + PAGE.contentWidth, rowY).lineWidth(0.4).stroke(COLORS.line);
 
-    doc.font('Helvetica').fontSize(7.2).fillColor(COLORS.muted)
-      .text('Comment:', x + 5, y + 31, { width: 42, lineBreak: false });
-    doc.font('Helvetica').fontSize(7.4).fillColor(COLORS.ink)
-      .text(String(block.comment || '-'), x + 45, y + 31, { width: columnWidth - 50, lineBreak: false, ellipsis: true });
-    if (block.showSignature) {
-      doc.moveTo(x + 5, y + 48).lineTo(x + columnWidth - 8, y + 48).lineWidth(0.5).stroke(COLORS.muted);
-      doc.font('Helvetica').fontSize(6.8).fillColor(COLORS.muted)
-        .text('Signature', x + 5, y + 49, { width: columnWidth - 10, lineBreak: false });
-    }
+    columns.forEach((col, i) => {
+      const x = xs[i];
+      if (row.key === 'name') {
+        doc.font('Helvetica').fontSize(7.1).fillColor(COLORS.muted)
+          .text('Name:', x + 5, rowY + 6, { width: 30, lineBreak: false });
+        doc.font(col.muted ? 'Helvetica' : 'Helvetica-Bold').fontSize(7.6).fillColor(col.muted ? COLORS.muted : COLORS.ink)
+          .text(String(col.name || '-'), x + 34, rowY + 6, { width: colW - 39, lineBreak: false, ellipsis: true });
+      } else if (row.key === 'comment') {
+        if (col.verified) {
+          doc.font('Helvetica-Bold').fontSize(8).fillColor(COLORS.ink)
+            .text('Verified by Headteacher', x + 5, rowY + 6, { width: colW - 10, lineBreak: false, ellipsis: true });
+        } else {
+          doc.font('Helvetica').fontSize(7.1).fillColor(COLORS.muted)
+            .text('Comment:', x + 5, rowY + 6, { width: 42, lineBreak: false });
+          doc.font('Helvetica').fontSize(7.5).fillColor(col.muted ? COLORS.muted : COLORS.ink)
+            .text(String(col.comment || '-'), x + 46, rowY + 6, { width: colW - 51, lineBreak: false, ellipsis: true });
+        }
+      } else if (row.key === 'signature') {
+        if (col.signature) {
+          doc.moveTo(x + 5, rowY + 14).lineTo(x + colW - 8, rowY + 14).lineWidth(0.5).stroke('#777777');
+          doc.font('Helvetica').fontSize(6.8).fillColor(COLORS.muted)
+            .text(col.signature, x + 5, rowY + 2, { width: colW - 10, lineBreak: false });
+        } else {
+          doc.font('Helvetica-Oblique').fontSize(6.8).fillColor(COLORS.muted)
+            .text('No signature required', x + 5, rowY + 6, { width: colW - 10, lineBreak: false });
+        }
+      }
+    });
   });
 }
 
