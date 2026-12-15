@@ -130,11 +130,8 @@ function studentPanel(doc, payload, y) {
   const level = payload.level || '';
   const sectionName = level === 'NURSERY' ? 'PRE-PRIMARY' : 'PRIMARY';
   const levelText = ['NURSERY', 'LOWER_PRIMARY', 'UPPER_PRIMARY'].includes(level) ? sectionName : (level || sectionName);
-  const conduct = payload.conductScore;
-  const conductText =
-    conduct === null || conduct === undefined || conduct === ''
-      ? '-'
-      : `${formatScore(conduct)} / 40`;
+  const conduct = payload.conductScore ?? 40;
+  const conductText = `${formatScore(conduct)} / 40`;
   const rows = [
     ['Names:', payload.student?.fullName || payload.student?.name || '-', 'Academic Year:', yearLabel],
     [

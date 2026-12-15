@@ -101,7 +101,8 @@ export default function ReportDetail() {
   };
 
   const openGrades = () => {
-    setConductScore(report.conductScore ?? '');
+    // Conduct defaults to the full 40/40 until the class teacher sets it.
+    setConductScore(report.conductScore ?? 40);
     setGrades(
       (report.marks || []).map((mark) => {
         const subjectId =
@@ -355,11 +356,9 @@ export default function ReportDetail() {
             <i className="bi bi-trophy" /> Position {classPosition(position, outOf)}
           </span>
         ) : null}
-        {report.conductScore !== null && report.conductScore !== undefined ? (
-          <span className="term-pill">
-            <i className="bi bi-person-check" /> Conduct {report.conductScore} / 40
-          </span>
-        ) : null}
+        <span className="term-pill">
+          <i className="bi bi-person-check" /> Conduct {report.conductScore ?? 40} / 40
+        </span>
       </div>
 
       <div className="report-wrap">

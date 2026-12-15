@@ -267,11 +267,25 @@ router.get(
           byStudentTerm.set(key, card);
         }
         const missing = students.map((student) => {
+          const termCards = ['TERM1', 'TERM2', 'TERM3']
+            .map((t) => byStudentTerm.get(`${student.id}|${t}`))
+            .filter(Boolean);
           const missingTerms = ['TERM1', 'TERM2', 'TERM3'].filter((t) => {
             const card = byStudentTerm.get(`${student.id}|${t}`);
             return !card || !card.marks.some((m) => m.caScore !== null || m.examScore !== null || m.midtermScore !== null);
           });
-          return missingTerms.length ? { ...student, missingTerms } : null;
+          if (!missingTerms.length) return null;
+          const status = termCards.reduce(
+            (strongest, card) =>
+              (STATUS_PRIORITY[card.status] || 0) > (STATUS_PRIORITY[strongest] || 0) ? card.status : strongest,
+            'DRAFT'
+          );
+          return {
+            ...student,
+            missingTerms,
+            hasReport: termCards.length > 0,
+            status: termCards.length ? status : null
+          };
         }).filter(Boolean);
         results.push({
           classId: schoolClass.id,

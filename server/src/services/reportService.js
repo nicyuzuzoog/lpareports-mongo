@@ -461,7 +461,8 @@ export async function buildReportPayload(reportId, settings) {
       className: report.class?.name || '',
       gender: report.student?.gender || null
     },
-    conductScore: report.conductScore ?? null,
+    // Default conduct is 40/40 when class teacher has not entered it.
+    conductScore: report.conductScore ?? 40,
     marks,
     summary,
     ...(annual ? { annual } : {}),

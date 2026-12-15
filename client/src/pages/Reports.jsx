@@ -778,6 +778,12 @@ export default function Reports() {
           </button>
         }
       >
+        <div className="alert alert-light border mb-3" style={{ fontSize: '0.85rem' }}>
+          <i className="bi bi-info-circle me-1" />
+          Students below still need attention. Marks in <strong>Draft</strong> (or Submitted) are recorded but not yet
+          approved, so the class teacher can still correct them. Once a report is <strong>Approved</strong> it is
+          locked and view-only — teachers can no longer change those marks.
+        </div>
         {!missingData || !missingData.classes?.length ? (
           <div className="alert alert-info mb-0">
             <i className="bi bi-info-circle me-1" />
@@ -810,6 +816,7 @@ export default function Reports() {
                           <tr>
                             <th>Student</th>
                             <th>What is missing</th>
+                            <th style={{ width: 140 }}>Report status</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -833,6 +840,13 @@ export default function Reports() {
                                       <span key={subject.id} className="badge badge-soft-danger">{subject.name}</span>
                                     ))}
                                   </div>
+                                )}
+                              </td>
+                              <td>
+                                {student.status ? (
+                                  <StatusBadge status={student.status} />
+                                ) : (
+                                  <span className="badge badge-soft-muted">Not generated</span>
                                 )}
                               </td>
                             </tr>

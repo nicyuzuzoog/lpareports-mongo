@@ -31,6 +31,7 @@ export default function Assessments() {
   const [rows, setRows] = useState([]);
   const [entries, setEntries] = useState({});
   const [schoolClass, setSchoolClass] = useState(null);
+  const [canEditConduct, setCanEditConduct] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -71,6 +72,7 @@ export default function Assessments() {
 
       const data = await api.get(`/assessments?${params.toString()}`);
       setSchoolClass(data.class);
+      setCanEditConduct(Boolean(data.canEditConduct));
       setSubjects(data.subjects);
       setRows(data.students);
 
@@ -83,7 +85,8 @@ export default function Assessments() {
         nextEntries[student.id] = {
           caScore: student.mark?.caScore ?? '',
           examScore: student.mark?.examScore ?? '',
-          conductScore: student.conductScore ?? '',
+          // Conduct defaults to the full 40/40 until the class teacher changes it.
+          conductScore: student.conductScore ?? 40,
           competency: student.mark?.competency || '',
           remark: student.mark?.remark || '',
           ...splitReason(student.mark?.reason)
@@ -191,23 +194,28 @@ export default function Assessments() {
       .map((student) => {
         const entry = entries[student.id] || {};
         const hasScore = hasMarkValue(entry.caScore) || hasMarkValue(entry.examScore);
-        // Conduct belongs to the report card, so only send it when this user
-        // actually changed it. That keeps parallel subject saves from wiping it.
-        const originalConduct =
-          student.conductScore === null || student.conductScore === undefined
-            ? null
-            : Number(student.conductScore);
-        const entryConduct =
-          entry.conductScore === '' || entry.conductScore === null || entry.conductScore === undefined
-            ? null
-            : Number(entry.conductScore);
-        const conductScore = entryConduct === originalConduct ? undefined : entryConduct;
+        // Conduct belongs to the report card. Only the class teacher may change
+        // it, so never send it from another teacher's subject save.
+        let conductField = {};
+        if (canEditConduct) {
+          const originalConduct =
+            student.conductScore === null || student.conductScore === undefined
+              ? 40
+              : Number(student.conductScore);
+          const entryConduct =
+            entry.conductScore === '' || entry.conductScore === null || entry.conductScore === undefined
+              ? null
+              : Number(entry.conductScore);
+          if (entryConduct !== originalConduct) {
+            conductField = { conductScore: entryConduct };
+          }
+        }
         return {
           studentId: student.id,
           caScore: entry.caScore === '' ? null : entry.caScore,
           midtermScore: student.mark?.midtermScore ?? null,
           examScore: entry.examScore === '' ? null : entry.examScore,
-          ...(conductScore !== undefined ? { conductScore } : {}),
+          ...conductField,
           competency: entry.competency || null,
           remark: entry.remark || null,
           reason: hasScore ? null : formatReason(entry) || null
@@ -362,6 +370,9 @@ export default function Assessments() {
             <i className="bi bi-lock" /> Some approved reports are locked
           </span>
         ) : null}
+        <span className="term-pill" style={{ color: 'var(--muted)' }}>
+          <i className="bi bi-person-badge" /> Conduct: {canEditConduct ? 'editable by you (class teacher)' : 'class teacher only'} · default 40/40
+        </span>
       </div>
 
       <div className="card-soft">
@@ -441,9 +452,13 @@ export default function Assessments() {
                           className="form-control form-control-sm score-input"
                           value={entry.conductScore ?? ''}
                           onChange={(event) => updateEntry(student.id, 'conductScore', event.target.value)}
-                          disabled={locked}
+                          disabled={locked || !canEditConduct}
                           placeholder="/40"
-                          title="Conduct score out of 40 (not included in total, average or position)"
+                          title={
+                            canEditConduct
+                              ? 'Conduct score out of 40 (not included in total, average or position). Default is 40/40.'
+                              : 'Only the class teacher can enter conduct. Default is 40/40.'
+                          }
                         />
                       </td>
                       <td>

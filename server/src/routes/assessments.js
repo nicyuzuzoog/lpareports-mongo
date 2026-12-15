@@ -60,6 +60,7 @@ router.get(
       where: { id: String(classId), campusId: req.user.campusId }
     });
     if (!schoolClass) throw new HttpError(404, 'Class not found.');
+    const canEditConduct = req.user.role === 'SUPER_ADMIN' || schoolClass.classTeacherId === req.user.id;
 
     // Subject.levels is stored as an array; filter it in JavaScript.
     let subjects = await prisma.subject.findMany({
@@ -109,6 +110,7 @@ router.get(
 
     res.json({
       class: { id: schoolClass.id, name: schoolClass.name, level: schoolClass.level },
+      canEditConduct,
       subjects: subjects.map((subject) => {
         const maxes = subjectMaxesForLevel(subject, schoolClass.level);
         return {
@@ -163,6 +165,7 @@ router.post(
       where: { id: data.classId, campusId: req.user.campusId }
     });
     if (!schoolClass) throw new HttpError(404, 'Class not found.');
+    const canEditConduct = req.user.role === 'SUPER_ADMIN' || schoolClass.classTeacherId === req.user.id;
 
     const subject = await prisma.subject.findFirst({
       where: { id: data.subjectId, campusId: req.user.campusId }
@@ -266,6 +269,10 @@ router.post(
     };
 
     const { caMax, examMax } = subjectMaxesForLevel(subject, schoolClass.level);
+    // Only the class teacher (or Super Admin) may enter conduct.
+    if (data.records.some((record) => record.conductScore !== undefined) && !canEditConduct) {
+      throw new HttpError(403, 'Only the class teacher can enter conduct marks for this class.');
+    }
     for (const record of data.records) {
       const studentName = studentNames.get(record.studentId) || 'A student';
       const ca = nullableNumber(record.caScore);
@@ -367,7 +374,7 @@ router.post(
         const card = termCardByStudent.get(record.studentId);
         if (!card) continue;
 
-        if (record.conductScore !== undefined) {
+        if (record.conductScore !== undefined && canEditConduct) {
           const conduct = nullableNumber(record.conductScore);
           await tx.reportCard.update({
             where: { id: card.id },
