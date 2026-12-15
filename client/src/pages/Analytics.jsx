@@ -7,7 +7,8 @@ import PageHeader from '../components/PageHeader.jsx';
 import StatCard from '../components/StatCard.jsx';
 import { EmptyState, ErrorAlert, Loading } from '../components/Feedback.jsx';
 import { LEVELS, TERMS, YEAR_OPTIONS, currentYear } from '../utils/constants.js';
-import { levelLabel, percent, termLabel } from '../utils/format.js';
+import { levelLabel, percent, reportTypeLabel, termLabel } from '../utils/format.js';
+import { NURSERY_BAND_HEX, isNurseryBandOnly, resolveNurseryBand } from '../utils/bands.js';
 
 export default function Analytics() {
   const { user } = useAuth();
@@ -15,6 +16,7 @@ export default function Analytics() {
   const [year, setYear] = useState(currentYear);
   const [level, setLevel] = useState('');
   const [term, setTerm] = useState('TERM3');
+  const [reportType, setReportType] = useState('TERM');
   const [criteria, setCriteria] = useState({ threshold: 40, minSubjects: 2 });
   const [applied, setApplied] = useState({ threshold: 40, minSubjects: 2 });
   const [overview, setOverview] = useState(null);
@@ -24,6 +26,8 @@ export default function Analytics() {
   const [lowLoading, setLowLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [allClasses, setAllClasses] = useState(null);
+  const [allLoading, setAllLoading] = useState(true);
 
   const availableLevels = LEVELS.filter((item) => user.role !== 'DOS' || item.value !== 'NURSERY');
 
@@ -83,6 +87,19 @@ export default function Analytics() {
     };
   }, [year, term, level, applied, toast]);
 
+  useEffect(() => {
+    let active = true;
+    setAllLoading(true);
+    const params = new URLSearchParams({ year: String(year), term, type: reportType });
+    if (level) params.set('level', level);
+    api
+      .get(`/analytics/all-classes?${params.toString()}`)
+      .then((data) => { if (active) setAllClasses(data); })
+      .catch((err) => { if (active) toast(err.message, 'danger'); })
+      .finally(() => { if (active) setAllLoading(false); });
+    return () => { active = false; };
+  }, [year, term, level, reportType, toast]);
+
   const applyCriteria = async () => {
     setSaving(true);
     try {
@@ -119,15 +136,25 @@ export default function Analytics() {
         title="Performance analytics"
         subtitle={
           user.role === 'DOS'
-            ? 'Class progression and low-performance analysis for the Primary section.'
-            : 'Class progression, subject performance and low-performance analysis.'
+            ? 'Class progression, all-class analysis and proclamation lists for the Primary section.'
+            : 'Class progression, all-class analysis, proclamation lists and low-performance review.'
         }
       >
-        <div className="d-flex gap-2">
+        <div className="d-flex gap-2 flex-wrap">
           <select className="form-select" style={{ width: 110 }} value={year} onChange={(event) => setYear(Number(event.target.value))}>
             {YEAR_OPTIONS.map((item) => (
               <option key={item} value={item}>{item}</option>
             ))}
+          </select>
+          <select className="form-select" style={{ width: 140 }} value={term} onChange={(event) => setTerm(event.target.value)}>
+            {TERMS.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
+          <select className="form-select" style={{ width: 130 }} value={reportType} onChange={(event) => setReportType(event.target.value)}>
+            <option value="TERM">Term</option>
+            <option value="MIDTERM">Mid-term</option>
+            <option value="ANNUAL">Annual</option>
           </select>
           <select className="form-select" style={{ width: 170 }} value={level} onChange={(event) => setLevel(event.target.value)}>
             <option value="">All sections</option>
@@ -217,6 +244,87 @@ export default function Analytics() {
           </div>
         ) : (
           <EmptyState icon="bi-graph-up" title="No progression data" message="Generate report cards and record assessments to see class progression." />
+        )}
+      </div>
+
+      <div className="card-soft mb-4">
+        <div className="card-header">
+          <span><i className="bi bi-award me-2 text-muted-2" />All classes analysis & proclamation — {reportTypeLabel(reportType)} · {termLabel(term)} · {year}</span>
+          <span className="text-muted-2 fw-normal" style={{ fontSize: '0.72rem' }}>Ranks are based on assessed report cards</span>
+        </div>
+        {allLoading ? (
+          <Loading label="Loading class analysis…" />
+        ) : allClasses?.classes?.length ? (
+          <div className="d-flex flex-column gap-4 p-3">
+            {allClasses.classes.map((item) => {
+              const bandOnly = isNurseryBandOnly(item.level, item.name);
+              return (
+                <div key={item.id} className="border rounded-3 overflow-hidden">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2" style={{ background: '#f8faf8', borderBottom: '1px solid #e5e7eb' }}>
+                    <div>
+                      <div className="fw-700">{item.name} <span className="text-muted-2 fw-normal" style={{ fontSize: '0.78rem' }}>· {levelLabel(item.level)}</span></div>
+                      <div className="text-muted-2" style={{ fontSize: '0.72rem' }}>
+                        {item.assessed} assessed / {item.students} students
+                        {!bandOnly && item.classAverage !== null ? ' · Class average: ' + percent(item.classAverage) : ''}
+                        {!bandOnly && item.classGrade ? ' · Grade: ' + item.classGrade : ''}
+                        {!bandOnly && item.passed !== null ? ' · Pass: ' + item.passed + ' · Below pass: ' + item.failed : ''}
+                      </div>
+                    </div>
+                    <Link to={'/analytics/class/' + item.id + '?year=' + year} className="btn btn-sm btn-outline-brand">
+                      Details <i className="bi bi-arrow-right ms-1" />
+                    </Link>
+                  </div>
+                  {item.proclamation?.length ? (
+                    <div className="table-responsive">
+                      <table className="table-clean mb-0">
+                        <thead>
+                          <tr>
+                            <th style={{ width: 56 }}>Pos</th>
+                            <th>Student</th>
+                            <th>Code</th>
+                            {!bandOnly ? <th>Average</th> : null}
+                            {!bandOnly ? <th>Grade</th> : <th>Performance</th>}
+                            {!bandOnly ? <th>Total</th> : null}
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {item.proclamation.map((row) => {
+                            const band = bandOnly ? resolveNurseryBand(row.band, row.average) : null;
+                            return (
+                              <tr key={row.reportId || row.studentId}>
+                                <td className="fw-700">{row.position ?? '—'}</td>
+                                <td className="fw-650">{row.name}</td>
+                                <td className="mono">{row.code}</td>
+                                {!bandOnly ? <td className="fw-650">{percent(row.average)}</td> : null}
+                                {!bandOnly ? (
+                                  <td className="fw-650">{row.grade || '—'}</td>
+                                ) : (
+                                  <td>
+                                    {band?.key ? (
+                                      <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 999, color: '#fff', fontWeight: 700, fontSize: 11, background: NURSERY_BAND_HEX[band.color] || '#888' }}>
+                                        {band.label}
+                                      </span>
+                                    ) : '—'}
+                                  </td>
+                                )}
+                                {!bandOnly ? <td>{row.totalMarks ?? '—'}{row.expectedTotalMarks ? <span className="text-muted-2"> / {row.expectedTotalMarks}</span> : ''}</td> : null}
+                                <td><span className={'badge ' + (row.status === 'APPROVED' ? 'badge-soft-success' : row.status === 'SUBMITTED' ? 'badge-soft-warning' : 'badge-soft-muted')}>{row.status || '—'}</span></td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="p-3 text-muted-2" style={{ fontSize: '0.82rem' }}>No assessed reports for this selection.</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState icon="bi-award" title="No class data" message="Generate report cards and record assessments to see proclamation lists." />
         )}
       </div>
 
