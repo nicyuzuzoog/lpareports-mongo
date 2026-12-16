@@ -1007,15 +1007,17 @@ export function buildAnalyticsPdf(data, settings) {
       y = drawBarChart(doc, { x: PAGE.margin, y, width: PAGE.contentWidth, height: 90, title: 'Overall grade distribution (number of students)', items: dist.map(d=>({label:d.label, value:d.value, color:d.color})), maxValue: Math.ceil(distMax * 1.2), valueSuffix: '' });
       y += 6;
 
-      // Per-class proclamation tables
-      for (const cls of classes) {
+      // Per-class proclamation tables (one class per page)
+      for (let idx = 0; idx < classes.length; idx++) {
+        const cls = classes[idx];
         const proclamation = Array.isArray(cls.proclamation) ? cls.proclamation : [];
         const bandOnly = !!cls.bandOnly;
         const rowH = 16;
         const headerH = 18;
-        const blockTopH = 26;
-        const needed = blockTopH + headerH + Math.max(1, proclamation.length) * rowH + 20;
-        if (y + Math.min(needed, 120) > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
+        // Each class starts on its own page.
+        doc.addPage();
+        y = PAGE.margin;
+
         // class title
         doc.rect(PAGE.margin, y, PAGE.contentWidth, 20).lineWidth(0.5).fillAndStroke('#eef3ee', COLORS.ink);
         const meta = `${cls.name} (${cls.level || ''})  |  Assessed: ${cls.assessed}/${cls.students}${(!bandOnly && cls.classAverage !== null && cls.classAverage !== undefined) ? '  |  Avg: ' + (Math.round(cls.classAverage*10)/10) + '%' : ''}${(!bandOnly && cls.classGrade) ? '  |  Grade: ' + cls.classGrade : ''}${(!bandOnly && cls.passed !== null && cls.passed !== undefined) ? '  |  Pass: ' + cls.passed + '  Below: ' + cls.failed : ''}`;
@@ -1026,7 +1028,6 @@ export function buildAnalyticsPdf(data, settings) {
           ? [ {label:'Pos',w:28}, {label:'Student',w:200}, {label:'Code',w:90}, {label:'Performance',w:120}, {label:'Status',w:77.28} ]
           : [ {label:'Pos',w:28}, {label:'Student',w:170}, {label:'Code',w:70}, {label:'Average',w:55}, {label:'Grade',w:40}, {label:'Total',w:75}, {label:'Status',w:77.28} ];
         // table header
-        if (y + headerH + rowH > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
         let x = PAGE.margin;
         doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.5).fillAndStroke('#f3f3f3', COLORS.ink);
         cols.forEach((c) => { doc.font('Helvetica-Bold').fontSize(7).fillColor(COLORS.ink).text(c.label, x+3, y+5, {width:c.w-6, lineBreak:false}); x+=c.w; });
@@ -1034,9 +1035,9 @@ export function buildAnalyticsPdf(data, settings) {
 
         const rows = proclamation.length ? proclamation : [{ name: 'No assessed reports', code:'', average:null, grade:'', totalMarks:null, expectedTotalMarks:null, position:null, status:'' }];
         for (const row of rows) {
-          if (y + rowH > PAGE.height - PAGE.margin) {
+          if (y + rowH > PAGE.height - PAGE.margin - 14) {
             doc.addPage(); y = PAGE.margin;
-            // repeat header
+            // repeat header on overflow page for this same class
             let hx = PAGE.margin;
             doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).fill('#f3f3f3');
             doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.5).stroke(COLORS.ink);
@@ -1044,15 +1045,23 @@ export function buildAnalyticsPdf(data, settings) {
             y += headerH;
           }
           let cx = PAGE.margin;
-          doc.rect(PAGE.margin, y, PAGE.contentWidth, rowH).lineWidth(0.3).stroke('#bbb');
           const perf = bandOnly ? (row.band?.label || (row.average===null||row.average===undefined ? '-' : (Math.round(row.average)+'%'))) : '';
           const values = bandOnly
             ? [row.position ?? '-', row.name || '-', row.code || '-', perf, row.status || '-']
             : [row.position ?? '-', row.name || '-', row.code || '-', (row.average===null||row.average===undefined?'-':(Math.round(row.average*10)/10)+'%'), row.grade || '-', (row.totalMarks===null||row.totalMarks===undefined?'-':(row.totalMarks + (row.expectedTotalMarks?'/'+row.expectedTotalMarks:''))), row.status || '-'];
-          cols.forEach((c, i) => { doc.font('Helvetica').fontSize(7).fillColor(COLORS.ink).text(String(values[i] ?? '-'), cx+3, y+4, {width:c.w-6, lineBreak:false, ellipsis:true}); cx+=c.w; });
+          cols.forEach((c, i) => {
+            const val = values[i] ?? '-';
+            const numAvg = !bandOnly && i === 3 ? Number(String(val).replace('%','')) : NaN;
+            const isLow = (!bandOnly && i === 3 && !Number.isNaN(numAvg) && numAvg < Number(data.passMark ?? 50))
+              || (!bandOnly && i === 4 && LOW_GRADES.has(String(val).toUpperCase()))
+              || (bandOnly && i === 3 && /good/i.test(String(val)));
+            if (isLow) doc.rect(cx, y, c.w, rowH).fill(LOW_BG);
+            doc.font('Helvetica').fontSize(7).fillColor(isLow ? LOW_TEXT : COLORS.ink).text(String(val), cx+3, y+4, {width:c.w-6, lineBreak:false, ellipsis:true});
+            cx+=c.w;
+          });
+          doc.rect(PAGE.margin, y, PAGE.contentWidth, rowH).lineWidth(0.3).stroke('#bbb');
           y += rowH;
         }
-        y += 10;
       }
 
       // footer on each page
