@@ -3,7 +3,7 @@ import { prisma } from '../lib/db.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { getSettings } from '../lib/settings.js';
 import { buildAnalyticsPdf } from '../lib/pdf.js';
-import { averageOf, gradeFor, isNurseryBandOnly } from '../lib/grading.js';
+import { averageOf, gradeFor, isNurseryBandOnly, scorePercent, subjectMaxesForLevel } from '../lib/grading.js';
 import { summariseMarks } from '../services/reportService.js';
 import { allowedClassIds, authenticate } from '../middleware/auth.js';
 
@@ -49,11 +49,12 @@ async function cardsFor(classIds, year, term, campusId, type = 'TERM') {
     include: {
       marks: {
         where: { campusId },
-        include: { subject: true }
+        include: { subject: { select: { id: true, name: true, code: true, levels: true, levelMaxes: true, caMax: true, examMax: true, isCore: true, position: true } } }
       },
       student: {
         select: { id: true, code: true, firstName: true, lastName: true, otherNames: true, gender: true }
-      }
+      },
+      class: { select: { id: true, name: true, level: true } }
     }
   });
   if (type === 'ANNUAL') return cards.filter((card) => card.type === 'ANNUAL');
@@ -195,6 +196,7 @@ router.get(
       const allAverages = classCards
         .map((card) => summariseMarks(card.marks, schoolClass.level, settings).average)
         .filter((value) => value !== null);
+      const bandOnly = isNurseryBandOnly(schoolClass.level, schoolClass.name);
       return {
         id: schoolClass.id,
         name: schoolClass.name,
@@ -231,10 +233,19 @@ router.get(
     const cards = await cardsFor(classes.map((item) => item.id), year, term, req.user.campusId);
 
     const students = cards.map((card) => {
-      const summary = summariseMarks(card.marks, card.class.level, settings);
-      const below = card.marks
-        .filter((mark) => mark.total !== null && mark.total < threshold)
-        .map((mark) => ({ subject: mark.subject?.name, total: mark.total }))
+      const classLevel = card.class?.level || classes.find((c)=>c.id===card.classId)?.level || 'LOWER_PRIMARY';
+      const className = card.class?.name || classes.find((c)=>c.id===card.classId)?.name || '';
+      const summary = summariseMarks(card.marks, classLevel, settings);
+      const below = (card.marks || [])
+        .map((mark) => {
+          const raw = mark.total;
+          if (raw === null || raw === undefined || raw === '') return null;
+          const { caMax, examMax } = subjectMaxesForLevel(mark.subject, classLevel);
+          const pct = scorePercent(Number(raw), caMax, examMax, settings);
+          const comparable = pct === null ? Number(raw) : pct;
+          return { subject: mark.subject?.name, total: Math.round(comparable * 10) / 10 };
+        })
+        .filter((entry) => entry && !Number.isNaN(entry.total) && entry.total < threshold)
         .sort((a, b) => a.total - b.total);
 
       return {
@@ -244,8 +255,8 @@ router.get(
         name: [card.student.firstName, card.student.otherNames, card.student.lastName]
           .filter(Boolean)
           .join(' '),
-        className: card.class.name,
-        level: card.class.level,
+        className,
+        level: classLevel,
         term: card.term,
         status: card.status,
         average: summary.average,

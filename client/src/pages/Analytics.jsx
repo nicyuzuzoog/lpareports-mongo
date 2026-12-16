@@ -135,7 +135,7 @@ export default function Analytics() {
     }
   };
 
-  if (loading) return <Loading label="Analysing performance…" />;
+  if (loading) return <Loading label="Analysing performance..." />;
   if (error) return <ErrorAlert error={error} />;
   if (!overview) return null;
 
