@@ -32,12 +32,7 @@ async function scopedClasses(user, { level, classId } = {}) {
       campusId: user.campusId,
       ...(level ? { level } : {})
     },
-    include: {
-      students: {
-        where: { isActive: true, campusId: user.campusId },
-        select: { id: true }
-      }
-    },
+    select: { id: true, name: true, level: true, students: { select: { id: true }, where: { isActive: true, campusId: user.campusId } } },
     orderBy: [{ level: 'asc' }, { name: 'asc' }]
   });
 }
@@ -49,7 +44,7 @@ async function cardsFor(classIds, year, term, campusId, type = 'TERM') {
       campusId,
       year,
       ...(term ? { term } : {}),
-      ...(type && type !== 'ANNUAL' ? { type } : {})
+      ...(type === 'ANNUAL' ? { type: 'ANNUAL' } : {})
     },
     include: {
       marks: {
@@ -57,14 +52,14 @@ async function cardsFor(classIds, year, term, campusId, type = 'TERM') {
         include: { subject: true }
       },
       student: {
-        select: { id: true, code: true, firstName: true, lastName: true, otherNames: true }
-      },
-      class: true
+        select: { id: true, code: true, firstName: true, lastName: true, otherNames: true, gender: true }
+      }
     }
   });
   if (type === 'ANNUAL') return cards.filter((card) => card.type === 'ANNUAL');
-  // Term/midterm analytics ignore other types; legacy null types count as TERM.
-  return cards.filter((card) => !card.type || card.type === type);
+  if (type === 'MIDTERM') return cards.filter((card) => card.type === 'MIDTERM');
+  // TERM analytics: include explicit TERM and legacy null-type cards.
+  return cards.filter((card) => !card.type || card.type === 'TERM');
 }
 
 router.get(
@@ -220,7 +215,8 @@ router.get(
   asyncHandler(async (req, res) => {
     const settings = await getSettings(req.user.campusId);
     const year = Number(req.query.year || new Date().getFullYear());
-    const term = req.query.term ? String(req.query.term) : 'TERM3';
+    const termRaw = req.query.term ? String(req.query.term).toUpperCase() : 'TERM3';
+  const term = ['TERM1','TERM2','TERM3'].includes(termRaw) ? termRaw : 'TERM3';
     const level = req.query.level ? String(req.query.level) : undefined;
     const threshold = req.query.threshold ? Number(req.query.threshold) : settings.lowPerformanceThreshold;
     const minSubjects = req.query.minSubjects
@@ -383,7 +379,8 @@ async function buildAllClassesData(req) {
   const settings = await getSettings(req.user.campusId);
   const year = Number(req.query.year || new Date().getFullYear());
   const term = req.query.term ? String(req.query.term) : 'TERM3';
-  const type = req.query.type ? String(req.query.type) : 'TERM';
+  const typeRaw = req.query.type ? String(req.query.type).toUpperCase() : 'TERM';
+  const type = ['TERM','MIDTERM','ANNUAL'].includes(typeRaw) ? typeRaw : 'TERM';
   const level = req.query.level ? String(req.query.level) : undefined;
   const includeAll = req.query.includeAll === '1' || req.query.includeAll === 'true';
 
