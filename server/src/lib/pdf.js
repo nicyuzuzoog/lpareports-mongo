@@ -782,7 +782,7 @@ export function buildAnalyticsPdf(data, settings) {
         ['Below pass', String(Math.max(0, totalAssessed - passed))]
       ];
       const boxW = PAGE.contentWidth / boxes.length;
-      doc.rect(PAGE.margin, y, PAGE.contentWidth, 34).fill('#f6f8f6').stroke(COLORS.ink);
+      doc.rect(PAGE.margin, y, PAGE.contentWidth, 34).lineWidth(0.6).fillAndStroke('#f6f8f6', COLORS.ink);
       boxes.forEach((b, i) => {
         const bx = PAGE.margin + i*boxW;
         if (i>0) doc.moveTo(bx, y).lineTo(bx, y+34).lineWidth(0.4).stroke('#ccc');
@@ -823,8 +823,7 @@ export function buildAnalyticsPdf(data, settings) {
         const needed = blockTopH + headerH + Math.max(1, proclamation.length) * rowH + 20;
         if (y + Math.min(needed, 120) > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
         // class title
-        doc.rect(PAGE.margin, y, PAGE.contentWidth, 20).fill('#eef3ee');
-        doc.rect(PAGE.margin, y, PAGE.contentWidth, 20).lineWidth(0.5).stroke(COLORS.ink);
+        doc.rect(PAGE.margin, y, PAGE.contentWidth, 20).lineWidth(0.5).fillAndStroke('#eef3ee', COLORS.ink);
         const meta = `${cls.name} (${cls.level || ''})  |  Assessed: ${cls.assessed}/${cls.students}${(!bandOnly && cls.classAverage !== null && cls.classAverage !== undefined) ? '  |  Avg: ' + (Math.round(cls.classAverage*10)/10) + '%' : ''}${(!bandOnly && cls.classGrade) ? '  |  Grade: ' + cls.classGrade : ''}${(!bandOnly && cls.passed !== null && cls.passed !== undefined) ? '  |  Pass: ' + cls.passed + '  Below: ' + cls.failed : ''}`;
         doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLORS.ink).text(meta, PAGE.margin + 6, y + 6, { width: PAGE.contentWidth - 12, lineBreak:false, ellipsis:true });
         y += 24;
@@ -835,8 +834,7 @@ export function buildAnalyticsPdf(data, settings) {
         // table header
         if (y + headerH + rowH > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
         let x = PAGE.margin;
-        doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).fill('#f3f3f3');
-        doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.5).stroke(COLORS.ink);
+        doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.5).fillAndStroke('#f3f3f3', COLORS.ink);
         cols.forEach((c) => { doc.font('Helvetica-Bold').fontSize(7).fillColor(COLORS.ink).text(c.label, x+3, y+5, {width:c.w-6, lineBreak:false}); x+=c.w; });
         y += headerH;
 

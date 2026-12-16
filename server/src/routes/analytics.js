@@ -42,13 +42,14 @@ async function scopedClasses(user, { level, classId } = {}) {
   });
 }
 
-async function cardsFor(classIds, year, term, campusId) {
+async function cardsFor(classIds, year, term, campusId, type = 'TERM') {
   const cards = await prisma.reportCard.findMany({
     where: {
       classId: { in: classIds },
       campusId,
       year,
-      ...(term ? { term } : {})
+      ...(term ? { term } : {}),
+      ...(type && type !== 'ANNUAL' ? { type } : {})
     },
     include: {
       marks: {
@@ -61,8 +62,9 @@ async function cardsFor(classIds, year, term, campusId) {
       class: true
     }
   });
-  // Term analytics ignore MIDTERM and ANNUAL cards; legacy null types count as TERM.
-  return cards.filter((card) => !card.type || card.type === 'TERM');
+  if (type === 'ANNUAL') return cards.filter((card) => card.type === 'ANNUAL');
+  // Term/midterm analytics ignore other types; legacy null types count as TERM.
+  return cards.filter((card) => !card.type || card.type === type);
 }
 
 router.get(
@@ -389,18 +391,15 @@ async function buildAllClassesData(req) {
   const classIds = classes.map((c) => c.id);
   if (!classIds.length) return { year, term, type, classes: [], settings };
 
-  const cards = await cardsFor(classIds, year, type === 'ANNUAL' ? undefined : term, req.user.campusId);
+  const cards = await cardsFor(classIds, year, type === 'ANNUAL' ? undefined : term, req.user.campusId, type);
   const cardsByClass = new Map();
   for (const card of cards) {
-    if (type !== 'ANNUAL' && card.type && card.type !== type) continue;
     if (!cardsByClass.has(card.classId)) cardsByClass.set(card.classId, []);
     cardsByClass.get(card.classId).push(card);
   }
 
   const result = classes.map((schoolClass) => {
-    const classCards = (cardsByClass.get(schoolClass.id) || []).filter(
-      (c) => !c.type || c.type === type || (type === 'ANNUAL' && c.type === 'ANNUAL')
-    );
+    const classCards = cardsByClass.get(schoolClass.id) || [];
     const rows = classCards
       .map((card) => {
         const summary = summariseMarks(card.marks || [], schoolClass.level, settings, type);
@@ -471,23 +470,28 @@ router.get(
 router.get(
   '/all-classes/pdf',
   asyncHandler(async (req, res) => {
-    const data = await buildAllClassesData(req);
-    const levelLabelMap = { NURSERY: 'Nursery', LOWER_PRIMARY: 'Lower Primary', UPPER_PRIMARY: 'Upper Primary' };
-    const termLabelMap = { TERM1: 'Term I', TERM2: 'Term II', TERM3: 'Term III' };
-    const typeLabelMap = { TERM: 'Term', MIDTERM: 'Mid-term', ANNUAL: 'Annual' };
-    const payload = {
-      ...data,
-      termLabel: termLabelMap[data.term] || data.term,
-      typeLabel: typeLabelMap[data.type] || data.type,
-      levelLabel: req.query.level ? (levelLabelMap[String(req.query.level)] || String(req.query.level)) : 'All sections',
-      campusName: data.settings?.schoolName || req.user?.campusName || 'LIGHT PEACE ACADEMY',
-      passMark: Number(data.settings?.passMark ?? 50)
-    };
-    const buffer = await buildAnalyticsPdf(payload, data.settings);
-    const name = `performance_analysis_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
-    res.send(buffer);
+    try {
+      const data = await buildAllClassesData(req);
+      const levelLabelMap = { NURSERY: 'Nursery', LOWER_PRIMARY: 'Lower Primary', UPPER_PRIMARY: 'Upper Primary' };
+      const termLabelMap = { TERM1: 'Term I', TERM2: 'Term II', TERM3: 'Term III' };
+      const typeLabelMap = { TERM: 'Term', MIDTERM: 'Mid-term', ANNUAL: 'Annual' };
+      const payload = {
+        ...data,
+        termLabel: termLabelMap[data.term] || data.term,
+        typeLabel: typeLabelMap[data.type] || data.type,
+        levelLabel: req.query.level ? (levelLabelMap[String(req.query.level)] || String(req.query.level)) : 'All sections',
+        campusName: data.settings?.schoolName || req.user?.campusName || 'LIGHT PEACE ACADEMY',
+        passMark: Number(data.settings?.passMark ?? 50)
+      };
+      const buffer = await buildAnalyticsPdf(payload, data.settings);
+      const name = `performance_analysis_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+      res.send(buffer);
+    } catch (err) {
+      console.error('analytics/all-classes/pdf failed', err);
+      throw err;
+    }
   })
 );
 export default router;
