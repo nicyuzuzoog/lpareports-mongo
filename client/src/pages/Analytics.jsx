@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client.js';
+import { api, download } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -28,6 +28,7 @@ export default function Analytics() {
   const [error, setError] = useState(null);
   const [allClasses, setAllClasses] = useState(null);
   const [allLoading, setAllLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const availableLevels = LEVELS.filter((item) => user.role !== 'DOS' || item.value !== 'NURSERY');
 
@@ -119,6 +120,21 @@ export default function Analytics() {
     }
   };
 
+  const downloadPerformancePdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const params = new URLSearchParams({ year: String(year), term, type: reportType });
+      if (level) params.set('level', level);
+      const name = `performance_analysis_${reportType}_${term}_${year}.pdf`;
+      await download('/analytics/all-classes/pdf?' + params.toString(), name);
+      toast('Performance PDF downloaded.');
+    } catch (err) {
+      toast(err.message, 'danger');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   if (loading) return <Loading label="Analysing performance…" />;
   if (error) return <ErrorAlert error={error} />;
   if (!overview) return null;
@@ -140,6 +156,10 @@ export default function Analytics() {
             : 'Class progression, all-class analysis, proclamation lists and low-performance review.'
         }
       >
+        <button type="button" className="btn btn-brand" onClick={downloadPerformancePdf} disabled={downloadingPdf || allLoading}>
+          {downloadingPdf ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-download me-2" />}
+          Download performance PDF
+        </button>
         <div className="d-flex gap-2 flex-wrap">
           <select className="form-select" style={{ width: 110 }} value={year} onChange={(event) => setYear(Number(event.target.value))}>
             {YEAR_OPTIONS.map((item) => (

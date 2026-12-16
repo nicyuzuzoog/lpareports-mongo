@@ -695,6 +695,187 @@ export function buildClassReportsPdf(payloads, settings) {
   });
 }
 
+
+function drawBarChart(doc, { x, y, width, height, title, items, maxValue = 100, valueSuffix = '%' }) {
+  doc.font('Helvetica-Bold').fontSize(9).fillColor(COLORS.ink).text(title, x, y, { width, lineBreak: false });
+  const top = y + 16;
+  const left = x + 28;
+  const right = x + width;
+  const bottom = top + height;
+  const chartW = right - left;
+  const chartH = bottom - top;
+  // axes
+  doc.save();
+  doc.lineWidth(0.4).strokeColor('#999').moveTo(left, top).lineTo(left, bottom).lineTo(right, bottom).stroke();
+  // grid
+  [0,25,50,75,100].forEach((v) => {
+    if (v > maxValue) return;
+    const yy = bottom - (v / maxValue) * chartH;
+    doc.lineWidth(0.2).strokeColor('#ddd').moveTo(left, yy).lineTo(right, yy).stroke();
+    doc.font('Helvetica').fontSize(6).fillColor(COLORS.muted).text(String(v), x, yy - 3, { width: 24, align: 'right', lineBreak: false });
+  });
+  const n = Math.max(items.length, 1);
+  const gap = Math.max(4, chartW * 0.03);
+  const barW = Math.min(28, (chartW - gap * (n + 1)) / n);
+  const totalBarsW = n * barW + (n - 1) * gap;
+  let bx = left + Math.max(gap, (chartW - totalBarsW) / 2);
+  items.forEach((item) => {
+    const val = Math.max(0, Math.min(maxValue, Number(item.value || 0)));
+    const bh = (val / maxValue) * chartH;
+    const by = bottom - bh;
+    doc.rect(bx, by, barW, bh).fill(item.color || COLORS.navy);
+    doc.font('Helvetica').fontSize(5.8).fillColor(COLORS.ink).text(String(Math.round(val)) + (valueSuffix || ''), bx - 4, by - 8, { width: barW + 8, align: 'center', lineBreak: false });
+    const label = String(item.label || '').slice(0, 10);
+    doc.font('Helvetica').fontSize(5.8).fillColor(COLORS.muted).text(label, bx - 6, bottom + 3, { width: barW + 12, align: 'center', lineBreak: false });
+    bx += barW + gap;
+  });
+  doc.restore();
+  return bottom + 18;
+}
+
+function drawStackedLegend(doc, x, y, items) {
+  let cx = x;
+  items.forEach((item) => {
+    doc.rect(cx, y, 8, 8).fill(item.color);
+    doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(item.label, cx + 11, y, { lineBreak: false });
+    cx += doc.widthOfString(item.label) + 24;
+  });
+}
+
+export function buildAnalyticsPdf(data, settings) {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ size: 'A4', margin: PAGE.margin, bufferPages: true, info: { Title: 'Performance Analysis', Author: settings?.schoolName || 'LPAREPORTS' } });
+      const chunks = [];
+      doc.on('data', (c) => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      const year = data.year;
+      const term = data.termLabel || data.term || '';
+      const type = data.typeLabel || data.type || 'TERM';
+      const campusName = data.campusName || settings?.schoolName || 'LIGHT PEACE ACADEMY';
+
+      // Header
+      doc.font('Helvetica-Bold').fontSize(14).fillColor(COLORS.ink).text(campusName, PAGE.margin, PAGE.margin, { width: PAGE.contentWidth, align: 'center' });
+      doc.font('Helvetica-Bold').fontSize(11).fillColor(COLORS.muted).text('PERFORMANCE ANALYSIS & PROCLAMATION REPORT', PAGE.margin, PAGE.margin + 18, { width: PAGE.contentWidth, align: 'center' });
+      doc.font('Helvetica').fontSize(9).fillColor(COLORS.muted).text(`${type} · ${term} · ${year}${data.levelLabel ? ' · ' + data.levelLabel : ''}`, PAGE.margin, PAGE.margin + 34, { width: PAGE.contentWidth, align: 'center' });
+      doc.moveTo(PAGE.margin, PAGE.margin + 50).lineTo(PAGE.margin + PAGE.contentWidth, PAGE.margin + 50).lineWidth(0.8).stroke(COLORS.ink);
+
+      let y = PAGE.margin + 60;
+
+      // Summary boxes
+      const classes = Array.isArray(data.classes) ? data.classes : [];
+      const allRows = classes.flatMap((c) => (c.proclamation || []).filter((r) => r.average !== null && r.average !== undefined));
+      const avgVals = allRows.map((r) => Number(r.average)).filter((v) => !Number.isNaN(v));
+      const overallAvg = avgVals.length ? (avgVals.reduce((a,b)=>a+b,0)/avgVals.length) : null;
+      const totalAssessed = allRows.length;
+      const totalStudents = classes.reduce((s,c)=>s + (Number(c.students)||0), 0);
+      const passed = allRows.filter((r) => Number(r.average) >= Number(r.passMark || data.passMark || 50)).length;
+
+      const boxes = [
+        ['Classes', String(classes.length)],
+        ['Students', String(totalStudents)],
+        ['Assessed', String(totalAssessed)],
+        ['Overall Avg', overallAvg === null ? '-' : (Math.round(overallAvg*10)/10) + '%'],
+        ['Pass', String(passed)],
+        ['Below pass', String(Math.max(0, totalAssessed - passed))]
+      ];
+      const boxW = PAGE.contentWidth / boxes.length;
+      doc.rect(PAGE.margin, y, PAGE.contentWidth, 34).fill('#f6f8f6').stroke(COLORS.ink);
+      boxes.forEach((b, i) => {
+        const bx = PAGE.margin + i*boxW;
+        if (i>0) doc.moveTo(bx, y).lineTo(bx, y+34).lineWidth(0.4).stroke('#ccc');
+        doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(b[0], bx, y+5, { width: boxW, align:'center', lineBreak:false });
+        doc.font('Helvetica-Bold').fontSize(12).fillColor(COLORS.ink).text(b[1], bx, y+16, { width: boxW, align:'center', lineBreak:false });
+      });
+      y += 44;
+
+      // Chart: class averages
+      const chartItems = classes.map((c) => ({ label: c.name, value: c.classAverage ?? 0, color: c.classAverage === null ? '#ccc' : (Number(c.classAverage) >= Number(c.passMark || data.passMark || 50) ? '#2f7d4f' : '#c07a2c') }));
+      if (chartItems.length) {
+        const chartH = 110;
+        if (y + chartH + 60 > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
+        y = drawBarChart(doc, { x: PAGE.margin, y, width: PAGE.contentWidth, height: chartH, title: 'Class average performance (%)', items: chartItems.slice(0, 18), maxValue: 100, valueSuffix: '%' });
+        drawStackedLegend(doc, PAGE.margin, y - 6, [{label:'At/above pass mark', color:'#2f7d4f'}, {label:'Below pass mark', color:'#c07a2c'}]);
+        y += 10;
+      }
+
+      // Distribution chart
+      const dist = [
+        { label: 'Below 40%', value: allRows.filter((r)=>Number(r.average) < 40).length, color:'#c0392b' },
+        { label: '40-49%', value: allRows.filter((r)=>Number(r.average) >= 40 && Number(r.average) < 50).length, color:'#d68910' },
+        { label: '50-69%', value: allRows.filter((r)=>Number(r.average) >= 50 && Number(r.average) < 70).length, color:'#2e86c1' },
+        { label: '70%+', value: allRows.filter((r)=>Number(r.average) >= 70).length, color:'#1e8449' }
+      ];
+      const distMax = Math.max(5, ...dist.map((d)=>d.value));
+      if (y + 120 > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
+      y = drawBarChart(doc, { x: PAGE.margin, y, width: PAGE.contentWidth, height: 90, title: 'Overall grade distribution (number of students)', items: dist.map(d=>({label:d.label, value:d.value, color:d.color})), maxValue: Math.ceil(distMax * 1.2), valueSuffix: '' });
+      y += 6;
+
+      // Per-class proclamation tables
+      for (const cls of classes) {
+        const proclamation = Array.isArray(cls.proclamation) ? cls.proclamation : [];
+        const bandOnly = !!cls.bandOnly;
+        const rowH = 16;
+        const headerH = 18;
+        const blockTopH = 26;
+        const needed = blockTopH + headerH + Math.max(1, proclamation.length) * rowH + 20;
+        if (y + Math.min(needed, 120) > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
+        // class title
+        doc.rect(PAGE.margin, y, PAGE.contentWidth, 20).fill('#eef3ee');
+        doc.rect(PAGE.margin, y, PAGE.contentWidth, 20).lineWidth(0.5).stroke(COLORS.ink);
+        const meta = `${cls.name} (${cls.level || ''})  |  Assessed: ${cls.assessed}/${cls.students}${(!bandOnly && cls.classAverage !== null && cls.classAverage !== undefined) ? '  |  Avg: ' + (Math.round(cls.classAverage*10)/10) + '%' : ''}${(!bandOnly && cls.classGrade) ? '  |  Grade: ' + cls.classGrade : ''}${(!bandOnly && cls.passed !== null && cls.passed !== undefined) ? '  |  Pass: ' + cls.passed + '  Below: ' + cls.failed : ''}`;
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLORS.ink).text(meta, PAGE.margin + 6, y + 6, { width: PAGE.contentWidth - 12, lineBreak:false, ellipsis:true });
+        y += 24;
+
+        const cols = bandOnly
+          ? [ {label:'Pos',w:28}, {label:'Student',w:200}, {label:'Code',w:90}, {label:'Performance',w:120}, {label:'Status',w:77.28} ]
+          : [ {label:'Pos',w:28}, {label:'Student',w:170}, {label:'Code',w:70}, {label:'Average',w:55}, {label:'Grade',w:40}, {label:'Total',w:75}, {label:'Status',w:77.28} ];
+        // table header
+        if (y + headerH + rowH > PAGE.height - PAGE.margin) { doc.addPage(); y = PAGE.margin; }
+        let x = PAGE.margin;
+        doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).fill('#f3f3f3');
+        doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.5).stroke(COLORS.ink);
+        cols.forEach((c) => { doc.font('Helvetica-Bold').fontSize(7).fillColor(COLORS.ink).text(c.label, x+3, y+5, {width:c.w-6, lineBreak:false}); x+=c.w; });
+        y += headerH;
+
+        const rows = proclamation.length ? proclamation : [{ name: 'No assessed reports', code:'', average:null, grade:'', totalMarks:null, expectedTotalMarks:null, position:null, status:'' }];
+        for (const row of rows) {
+          if (y + rowH > PAGE.height - PAGE.margin) {
+            doc.addPage(); y = PAGE.margin;
+            // repeat header
+            let hx = PAGE.margin;
+            doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).fill('#f3f3f3');
+            doc.rect(PAGE.margin, y, PAGE.contentWidth, headerH).lineWidth(0.5).stroke(COLORS.ink);
+            cols.forEach((c) => { doc.font('Helvetica-Bold').fontSize(7).fillColor(COLORS.ink).text(c.label, hx+3, y+5, {width:c.w-6, lineBreak:false}); hx+=c.w; });
+            y += headerH;
+          }
+          let cx = PAGE.margin;
+          doc.rect(PAGE.margin, y, PAGE.contentWidth, rowH).lineWidth(0.3).stroke('#bbb');
+          const perf = bandOnly ? (row.band?.label || (row.average===null||row.average===undefined ? '-' : (Math.round(row.average)+'%'))) : '';
+          const values = bandOnly
+            ? [row.position ?? '-', row.name || '-', row.code || '-', perf, row.status || '-']
+            : [row.position ?? '-', row.name || '-', row.code || '-', (row.average===null||row.average===undefined?'-':(Math.round(row.average*10)/10)+'%'), row.grade || '-', (row.totalMarks===null||row.totalMarks===undefined?'-':(row.totalMarks + (row.expectedTotalMarks?'/'+row.expectedTotalMarks:''))), row.status || '-'];
+          cols.forEach((c, i) => { doc.font('Helvetica').fontSize(7).fillColor(COLORS.ink).text(String(values[i] ?? '-'), cx+3, y+4, {width:c.w-6, lineBreak:false, ellipsis:true}); cx+=c.w; });
+          y += rowH;
+        }
+        y += 10;
+      }
+
+      // footer on each page
+      const range = doc.bufferedPageRange();
+      for (let i = range.start; i < range.start + range.count; i++) {
+        doc.switchToPage(i);
+        doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(`Generated ${new Date().toISOString().slice(0,16).replace('T',' ')} · Page ${i - range.start + 1}/${range.count}`, PAGE.margin, PAGE.height - PAGE.margin + 6, { width: PAGE.contentWidth, align: 'center', lineBreak:false });
+      }
+
+      doc.end();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
 export function pdfFileName(payload) {
   const code = payload.student?.code || `LPA-${payload.school?.campusShort || 'M'}-${payload.year}`;
   const term = payload.term || '';

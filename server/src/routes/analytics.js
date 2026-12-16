@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/db.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { getSettings } from '../lib/settings.js';
+import { buildAnalyticsPdf } from '../lib/pdf.js';
 import { averageOf, gradeFor, isNurseryBandOnly } from '../lib/grading.js';
 import { summariseMarks } from '../services/reportService.js';
 import { allowedClassIds, authenticate } from '../middleware/auth.js';
@@ -201,6 +202,7 @@ router.get(
         id: schoolClass.id,
         name: schoolClass.name,
         level: schoolClass.level,
+        bandOnly,
         students: schoolClass.students.length,
         overallAverage: averageOf(allAverages),
         terms
@@ -375,89 +377,117 @@ router.get(
 );
 
 
+async function buildAllClassesData(req) {
+  const settings = await getSettings(req.user.campusId);
+  const year = Number(req.query.year || new Date().getFullYear());
+  const term = req.query.term ? String(req.query.term) : 'TERM3';
+  const type = req.query.type ? String(req.query.type) : 'TERM';
+  const level = req.query.level ? String(req.query.level) : undefined;
+  const includeAll = req.query.includeAll === '1' || req.query.includeAll === 'true';
+
+  const classes = await scopedClasses(req.user, { level });
+  const classIds = classes.map((c) => c.id);
+  if (!classIds.length) return { year, term, type, classes: [], settings };
+
+  const cards = await cardsFor(classIds, year, type === 'ANNUAL' ? undefined : term, req.user.campusId);
+  const cardsByClass = new Map();
+  for (const card of cards) {
+    if (type !== 'ANNUAL' && card.type && card.type !== type) continue;
+    if (!cardsByClass.has(card.classId)) cardsByClass.set(card.classId, []);
+    cardsByClass.get(card.classId).push(card);
+  }
+
+  const result = classes.map((schoolClass) => {
+    const classCards = (cardsByClass.get(schoolClass.id) || []).filter(
+      (c) => !c.type || c.type === type || (type === 'ANNUAL' && c.type === 'ANNUAL')
+    );
+    const rows = classCards
+      .map((card) => {
+        const summary = summariseMarks(card.marks || [], schoolClass.level, settings, type);
+        const name = [card.student?.firstName, card.student?.otherNames, card.student?.lastName]
+          .filter(Boolean)
+          .join(' ');
+        return {
+          reportId: card.id,
+          studentId: card.student?.id || card.studentId,
+          code: card.student?.code || '',
+          name,
+          gender: card.student?.gender || null,
+          average: summary.average,
+          totalMarks: summary.totalMarks,
+          expectedTotalMarks: summary.expectedTotalMarks,
+          grade: summary.grade,
+          band: summary.band,
+          status: card.status,
+          subjectsAssessed: summary.subjectsAssessed
+        };
+      })
+      .filter((r) => r.subjectsAssessed > 0 || includeAll);
+
+    const assessedRows = rows.filter((r) => r.average !== null && r.average !== undefined);
+    assessedRows.sort(
+      (a, b) =>
+        (b.average - a.average) ||
+        ((b.totalMarks || 0) - (a.totalMarks || 0)) ||
+        String(a.code).localeCompare(String(b.code))
+    );
+    const ranked = assessedRows.map((r, idx) => ({ ...r, position: idx + 1, outOf: assessedRows.length }));
+    const unassessed = rows
+      .filter((r) => r.average === null || r.average === undefined)
+      .map((r) => ({ ...r, position: null, outOf: assessedRows.length }));
+    const proclamation = [...ranked, ...unassessed];
+
+    const averages = assessedRows.map((r) => r.average);
+    const classAverage = averageOf(averages);
+    const passMark = Number(settings.passMark ?? 50);
+    const bandOnly = isNurseryBandOnly(schoolClass.level, schoolClass.name);
+
+    return {
+      id: schoolClass.id,
+      name: schoolClass.name,
+      level: schoolClass.level,
+      students: schoolClass.students.length,
+      assessed: assessedRows.length,
+      classAverage,
+      classGrade: bandOnly ? null : gradeFor(classAverage, schoolClass.level, settings).grade,
+      passMark,
+      passed: bandOnly ? null : assessedRows.filter((r) => Number(r.average) >= passMark).length,
+      failed: bandOnly ? null : assessedRows.filter((r) => Number(r.average) < passMark).length,
+      proclamation
+    };
+  });
+
+  return { year, term, type, classes: result, settings };
+}
+
 router.get(
   '/all-classes',
   asyncHandler(async (req, res) => {
-    const settings = await getSettings(req.user.campusId);
-    const year = Number(req.query.year || new Date().getFullYear());
-    const term = req.query.term ? String(req.query.term) : 'TERM3';
-    const type = req.query.type ? String(req.query.type) : 'TERM';
-    const level = req.query.level ? String(req.query.level) : undefined;
-    const includeAll = req.query.includeAll === '1' || req.query.includeAll === 'true';
+    const data = await buildAllClassesData(req);
+    res.json({ year: data.year, term: data.term, type: data.type, classes: data.classes });
+  })
+);
 
-    const classes = await scopedClasses(req.user, { level });
-    const classIds = classes.map((c) => c.id);
-    if (!classIds.length) return res.json({ year, term, type, classes: [] });
-
-    const cards = await cardsFor(classIds, year, type === 'ANNUAL' ? undefined : term, req.user.campusId);
-    const cardsByClass = new Map();
-    for (const card of cards) {
-      if (type !== 'ANNUAL' && card.type && card.type !== type) continue;
-      if (!cardsByClass.has(card.classId)) cardsByClass.set(card.classId, []);
-      cardsByClass.get(card.classId).push(card);
-    }
-
-    const result = classes.map((schoolClass) => {
-      const classCards = (cardsByClass.get(schoolClass.id) || []).filter(
-        (c) => !c.type || c.type === type || (type === 'ANNUAL' && c.type === 'ANNUAL')
-      );
-      const rows = classCards
-        .map((card) => {
-          const summary = summariseMarks(card.marks || [], schoolClass.level, settings, type);
-          const name = [card.student?.firstName, card.student?.otherNames, card.student?.lastName]
-            .filter(Boolean)
-            .join(' ');
-          return {
-            reportId: card.id,
-            studentId: card.student?.id || card.studentId,
-            code: card.student?.code || '',
-            name,
-            gender: card.student?.gender || null,
-            average: summary.average,
-            totalMarks: summary.totalMarks,
-            expectedTotalMarks: summary.expectedTotalMarks,
-            grade: summary.grade,
-            band: summary.band,
-            status: card.status,
-            subjectsAssessed: summary.subjectsAssessed
-          };
-        })
-        .filter((r) => r.subjectsAssessed > 0 || includeAll);
-
-      const assessedRows = rows.filter((r) => r.average !== null && r.average !== undefined);
-      assessedRows.sort(
-        (a, b) =>
-          (b.average - a.average) ||
-          ((b.totalMarks || 0) - (a.totalMarks || 0)) ||
-          String(a.code).localeCompare(String(b.code))
-      );
-      const ranked = assessedRows.map((r, idx) => ({ ...r, position: idx + 1, outOf: assessedRows.length }));
-      const unassessed = rows
-        .filter((r) => r.average === null || r.average === undefined)
-        .map((r) => ({ ...r, position: null, outOf: assessedRows.length }));
-      const proclamation = [...ranked, ...unassessed];
-
-      const averages = assessedRows.map((r) => r.average);
-      const classAverage = averageOf(averages);
-      const passMark = Number(settings.passMark ?? 50);
-      const bandOnly = isNurseryBandOnly(schoolClass.level, schoolClass.name);
-
-      return {
-        id: schoolClass.id,
-        name: schoolClass.name,
-        level: schoolClass.level,
-        students: schoolClass.students.length,
-        assessed: assessedRows.length,
-        classAverage,
-        classGrade: bandOnly ? null : gradeFor(classAverage, schoolClass.level, settings).grade,
-        passMark,
-        passed: bandOnly ? null : assessedRows.filter((r) => Number(r.average) >= passMark).length,
-        failed: bandOnly ? null : assessedRows.filter((r) => Number(r.average) < passMark).length,
-        proclamation
-      };
-    });
-
-    res.json({ year, term, type, classes: result });
+router.get(
+  '/all-classes/pdf',
+  asyncHandler(async (req, res) => {
+    const data = await buildAllClassesData(req);
+    const levelLabelMap = { NURSERY: 'Nursery', LOWER_PRIMARY: 'Lower Primary', UPPER_PRIMARY: 'Upper Primary' };
+    const termLabelMap = { TERM1: 'Term I', TERM2: 'Term II', TERM3: 'Term III' };
+    const typeLabelMap = { TERM: 'Term', MIDTERM: 'Mid-term', ANNUAL: 'Annual' };
+    const payload = {
+      ...data,
+      termLabel: termLabelMap[data.term] || data.term,
+      typeLabel: typeLabelMap[data.type] || data.type,
+      levelLabel: req.query.level ? (levelLabelMap[String(req.query.level)] || String(req.query.level)) : 'All sections',
+      campusName: data.settings?.schoolName || req.user?.campusName || 'LIGHT PEACE ACADEMY',
+      passMark: Number(data.settings?.passMark ?? 50)
+    };
+    const buffer = await buildAnalyticsPdf(payload, data.settings);
+    const name = `performance_analysis_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.send(buffer);
   })
 );
 export default router;
