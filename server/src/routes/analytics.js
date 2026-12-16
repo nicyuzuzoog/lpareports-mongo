@@ -488,16 +488,21 @@ router.get(
       const levelLabelMap = { NURSERY: 'Nursery', LOWER_PRIMARY: 'Lower Primary', UPPER_PRIMARY: 'Upper Primary' };
       const termLabelMap = { TERM1: 'Term I', TERM2: 'Term II', TERM3: 'Term III' };
       const typeLabelMap = { TERM: 'Term', MIDTERM: 'Mid-term', ANNUAL: 'Annual' };
+      const classId = req.query.classId ? String(req.query.classId) : null;
+      const selected = classId ? data.classes.filter((c) => c.id === classId) : data.classes;
+      const selectedClass = classId ? data.classes.find((c) => c.id === classId) : null;
       const payload = {
         ...data,
+        classes: selected,
         termLabel: termLabelMap[data.term] || data.term,
         typeLabel: typeLabelMap[data.type] || data.type,
-        levelLabel: req.query.level ? (levelLabelMap[String(req.query.level)] || String(req.query.level)) : 'All sections',
+        levelLabel: selectedClass ? (selectedClass.name + ' - ' + (levelLabelMap[selectedClass.level] || selectedClass.level)) : (req.query.level ? (levelLabelMap[String(req.query.level)] || String(req.query.level)) : 'All sections'),
         campusName: data.settings?.schoolName || req.user?.campusName || 'LIGHT PEACE ACADEMY',
         passMark: Number(data.settings?.passMark ?? 50)
       };
       const buffer = await buildAnalyticsPdf(payload, data.settings);
-      const name = `performance_analysis_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
+      const base = selectedClass ? `performance_${selectedClass.name}` : `performance_all_classes`;
+      const name = `${base}_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
       res.send(buffer);

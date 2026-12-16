@@ -120,14 +120,17 @@ export default function Analytics() {
     }
   };
 
-  const downloadPerformancePdf = async () => {
-    setDownloadingPdf(true);
+  const downloadPerformancePdf = async (classId = '', className = '') => {
+    const key = classId || 'all';
+    setDownloadingPdf(key);
     try {
       const params = new URLSearchParams({ year: String(year), term, type: reportType });
       if (level) params.set('level', level);
-      const name = `performance_analysis_${reportType}_${term}_${year}.pdf`;
+      if (classId) params.set('classId', classId);
+      const base = className ? `performance_${className}` : 'performance_all_classes';
+      const name = `${base}_${reportType}_${term}_${year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
       await download('/analytics/all-classes/pdf?' + params.toString(), name);
-      toast('Performance PDF downloaded.');
+      toast(className ? `${className} performance PDF downloaded.` : 'All classes performance PDF downloaded.');
     } catch (err) {
       toast(err.message, 'danger');
     } finally {
@@ -156,9 +159,9 @@ export default function Analytics() {
             : 'Class progression, all-class analysis, proclamation lists and low-performance review.'
         }
       >
-        <button type="button" className="btn btn-brand" onClick={downloadPerformancePdf} disabled={downloadingPdf || allLoading}>
-          {downloadingPdf ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-download me-2" />}
-          Download performance PDF
+        <button type="button" className="btn btn-brand" onClick={() => downloadPerformancePdf('', '')} disabled={!!downloadingPdf || allLoading}>
+          {downloadingPdf === 'all' ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-download me-2" />}
+          Download all classes PDF
         </button>
         <div className="d-flex gap-2 flex-wrap">
           <select className="form-select" style={{ width: 110 }} value={year} onChange={(event) => setYear(Number(event.target.value))}>
@@ -283,9 +286,20 @@ export default function Analytics() {
                         {!bandOnly && item.passed !== null ? ' · Pass: ' + item.passed + ' · Below pass: ' + item.failed : ''}
                       </div>
                     </div>
-                    <Link to={'/analytics/class/' + item.id + '?year=' + year} className="btn btn-sm btn-outline-brand">
-                      Details <i className="bi bi-arrow-right ms-1" />
-                    </Link>
+                    <div className="d-flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-brand"
+                        onClick={() => downloadPerformancePdf(item.id, item.name)}
+                        disabled={!!downloadingPdf}
+                      >
+                        {downloadingPdf === item.id ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-download me-1" />}
+                        Download PDF
+                      </button>
+                      <Link to={'/analytics/class/' + item.id + '?year=' + year} className="btn btn-sm btn-outline-brand">
+                        Details <i className="bi bi-arrow-right ms-1" />
+                      </Link>
+                    </div>
                   </div>
                   {item.proclamation?.length ? (
                     <div className="table-responsive">
