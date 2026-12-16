@@ -430,7 +430,7 @@ router.get(
         student: {
           id: card.student?.id,
           code: card.student?.code,
-          fullName: fullName(card.student)
+          fullName: fullName(card.student) || card.studentName || ''
         },
         code: card.student?.code,
         className: card.class?.name,
@@ -561,12 +561,15 @@ router.post(
             submittedById: req.user.id,
             submittedAt
           });
-        } else if (!existingCard.studentName) {
-          // Rare legacy card: fill the denormalised name.
-          await tx.reportCard.update({
-            where: { id: existingCard.id },
-            data: { studentName: fullName(student) }
-          });
+        } else {
+          // Keep legacy denormalised name in sync with the live student record.
+          const liveName = fullName(student);
+          if (liveName && existingCard.studentName !== liveName) {
+            await tx.reportCard.update({
+              where: { id: existingCard.id },
+              data: { studentName: liveName }
+            });
+          }
         }
       }
       if (newCards.length) {
@@ -658,7 +661,7 @@ router.post(
         return {
           id: card.id,
           studentId: card.studentId,
-          studentName: card.studentName || fullName(card.student),
+          studentName: fullName(card.student) || card.studentName || '',
           code: card.student?.code,
           className: card.class?.name,
           type: data.type,

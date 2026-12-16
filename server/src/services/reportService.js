@@ -390,9 +390,11 @@ export async function buildReportPayload(reportId, settings) {
   const level = report.class?.level || 'LOWER_PRIMARY';
   const type = report.type || 'TERM';
   const marks = markRows(report, settings, type);
-  const fullName =
-    report.studentName ||
-    [report.student?.firstName, report.student?.otherNames, report.student?.lastName].filter(Boolean).join(' ');
+  // Prefer the live student record so corrected names appear on existing reports.
+  const liveName = [report.student?.firstName, report.student?.otherNames, report.student?.lastName]
+    .filter(Boolean)
+    .join(' ');
+  const fullName = liveName || report.studentName || '';
 
   let summary;
   let annual = null;

@@ -297,6 +297,13 @@ router.patch(
       include: { class: true }
     });
 
+    // Keep denormalised report names in sync so existing reports show the corrected name.
+    const liveName = [updated.firstName, updated.otherNames, updated.lastName].filter(Boolean).join(' ');
+    await prisma.reportCard.updateMany({
+      where: { campusId: req.user.campusId, studentId: updated.id },
+      data: { studentName: liveName }
+    });
+
     await writeAudit(req, {
       action: 'UPDATE',
       entity: 'Student',
