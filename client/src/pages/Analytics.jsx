@@ -244,14 +244,7 @@ export default function Analytics() {
                         </td>
                       );
                     })}
-                    <td>
-                      <div className="d-flex align-items-center gap-2">
-                        <div className="progress progress-thin flex-grow-1" style={{ minWidth: 70 }}>
-                          <div className="progress-bar" style={{ width: `${item.overallAverage || 0}%` }} />
-                        </div>
-                        <span className="fw-650" style={{ fontSize: '0.8rem' }}>{percent(item.overallAverage)}</span>
-                      </div>
-                    </td>
+                    <td className="fw-650" style={{ fontSize: '0.8rem' }}>{percent(item.overallAverage)}</td>
                     <td className="text-end">
                       <Link to={`/analytics/class/${item.id}?year=${year}`} className="btn btn-sm btn-outline-brand">
                         <i className="bi bi-arrow-right" />
@@ -466,25 +459,18 @@ export default function Analytics() {
                 <Loading />
               ) : (
                 <>
-                  <div className="bar-chart">
+                  <div className="d-flex flex-column gap-2">
                     {[
-                      { label: 'Below 40%', value: low.distribution.below40, tone: 'red' },
-                      { label: '40% – 49%', value: low.distribution.between40and49, tone: 'amber' },
-                      { label: '50% – 69%', value: low.distribution.between50and69, tone: '' },
-                      { label: '70% and above', value: low.distribution.above70, tone: 'green' }
-                    ].map((item) => {
-                      const total = low.totalAssessed || 1;
-                      const share = Math.round((item.value / total) * 100);
-                      return (
-                        <div className="bar-row" key={item.label} style={{ gridTemplateColumns: '110px 1fr 58px' }}>
-                          <span className="text-muted-2">{item.label}</span>
-                          <div className="bar-track">
-                            <div className={`bar-fill ${item.tone}`} style={{ width: `${Math.max(2, share)}%` }} />
-                          </div>
-                          <span className="text-end fw-650">{item.value}</span>
-                        </div>
-                      );
-                    })}
+                      { label: 'Below 40%', value: low.distribution.below40 },
+                      { label: '40% - 49%', value: low.distribution.between40and49 },
+                      { label: '50% - 69%', value: low.distribution.between50and69 },
+                      { label: '70% and above', value: low.distribution.above70 }
+                    ].map((item) => (
+                      <div className="d-flex justify-content-between align-items-center py-1 border-bottom" key={item.label}>
+                        <span className="text-muted-2">{item.label}</span>
+                        <span className="fw-650">{item.value}</span>
+                      </div>
+                    ))}
                   </div>
                   <div className="mt-4 pt-3 border-top">
                     <div className="section-title mb-2">Sections</div>
