@@ -21,6 +21,10 @@ const COLORS = {
   rwandaRed: '#c8102e'
 };
 
+const LOW_TEXT = '#b42318';
+const LOW_BG = '#fdecea';
+const LOW_GRADES = new Set(['E', 'S', 'F']);
+
 const PAGE = {
   width: 595.28,
   height: 841.89,
@@ -742,96 +746,195 @@ function drawStackedLegend(doc, x, y, items) {
   });
 }
 
+const CLASS_PAGE = { width: 841.89, height: 595.28, margin: 28 };
+CLASS_PAGE.contentWidth = CLASS_PAGE.width - CLASS_PAGE.margin * 2;
+
+function finishClassPdf(doc, resolve, reject) {
+  try {
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i++) {
+      doc.switchToPage(i);
+      doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(
+        `Generated ${new Date().toISOString().slice(0,16).replace('T',' ')}  |  Page ${i - range.start + 1}/${range.count}`,
+        CLASS_PAGE.margin,
+        CLASS_PAGE.height - CLASS_PAGE.margin - 10,
+        { width: CLASS_PAGE.contentWidth, align: 'center', lineBreak: false }
+      );
+    }
+    doc.end();
+  } catch (err) {
+    reject(err);
+  }
+}
+
+function drawClassPerformancePage(doc, cls, data, settings, isFirstPage) {
+  const margin = CLASS_PAGE.margin;
+  const pageH = CLASS_PAGE.height;
+  const contentW = CLASS_PAGE.contentWidth;
+
+  if (!isFirstPage) doc.addPage({ size: 'A4', layout: 'landscape', margin });
+
+  const rows = Array.isArray(cls.proclamation) ? cls.proclamation : [];
+  const subjects = Array.isArray(cls.subjects) ? cls.subjects : [];
+  const campusName = data.campusName || settings?.schoolName || 'LIGHT PEACE ACADEMY';
+  const term = data.termLabel || data.term || '';
+  const type = data.typeLabel || data.type || 'TERM';
+  const passMark = Number(data.passMark ?? 50);
+
+  doc.font('Helvetica-Bold').fontSize(13).fillColor(COLORS.ink).text(campusName, margin, margin, { width: contentW, align: 'center' });
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(COLORS.muted).text('CLASS PERFORMANCE & PROCLAMATION (BY SUBJECT)', margin, margin + 16, { width: contentW, align: 'center' });
+
+  const classAvgLow = cls.classAverage != null && Number(cls.classAverage) < passMark;
+  const avgText = cls.classAverage != null ? '  |  Class avg: ' + (Math.round(cls.classAverage * 10) / 10) + '%' : '';
+  const metaText = `${cls.name || ''}  |  ${type}  |  ${term}  |  ${data.year || ''}  |  Students: ${cls.students || 0}  |  Assessed: ${cls.assessed || 0}${avgText}`;
+  doc.font(classAvgLow ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor(classAvgLow ? LOW_TEXT : COLORS.muted).text(metaText, margin, margin + 30, { width: contentW, align: 'center', lineBreak: false, ellipsis: true });
+  doc.moveTo(margin, margin + 44).lineTo(margin + contentW, margin + 44).lineWidth(0.8).stroke(COLORS.ink);
+
+  let y = margin + 52;
+  const bandOnly = !!cls.bandOnly;
+  const fixed = bandOnly
+    ? [{ label: 'Pos', w: 28 }, { label: 'Code', w: 58 }, { label: 'Student name', w: 150 }, { label: 'Performance', w: 80 }, { label: 'Status', w: 55 }]
+    : [{ label: 'Pos', w: 24 }, { label: 'Code', w: 52 }, { label: 'Student name', w: 140 }];
+  const tail = bandOnly ? [] : [{ label: 'TOT', w: 42 }, { label: 'AVG', w: 38 }, { label: 'GR', w: 28 }, { label: 'POS', w: 30 }];
+  const fixedW = fixed.reduce((a, c) => a + c.w, 0) + tail.reduce((a, c) => a + c.w, 0);
+  const remaining = Math.max(60, contentW - fixedW);
+  const subjW = subjects.length ? Math.max(14, Math.min(56, remaining / subjects.length)) : 0;
+  const cols = [
+    ...fixed,
+    ...subjects.map((sub) => ({ label: (sub.code || sub.name || '').slice(0, 7), w: subjW, subjectId: sub.subjectId })),
+    ...tail
+  ];
+  const totalW = cols.reduce((a, c) => a + c.w, 0);
+  if (totalW > contentW && cols[2]) cols[2].w = Math.max(80, cols[2].w - (totalW - contentW));
+  const overflow = cols.reduce((a, c) => a + c.w, 0) - contentW;
+  if (overflow > 0) {
+    const shrinkable = cols.filter((c) => c.subjectId);
+    if (shrinkable.length) {
+      const per = Math.max(1, Math.floor(overflow / shrinkable.length) + 1);
+      shrinkable.forEach((c) => { c.w = Math.max(8, c.w - per); });
+    }
+  }
+
+  // One class = one page. Shrink rows to fit instead of spilling to another paper.
+  const headerH = 18;
+  const availableRowsH = Math.max(20, pageH - margin - 28 - (y + headerH));
+  const rowH = Math.max(2, Math.min(14, availableRowsH / Math.max(rows.length, 1)));
+  const fontSize = rowH <= 2.5 ? 2.2 : rowH <= 4 ? 3.2 : rowH <= 6 ? 4.2 : rowH <= 8 ? 4.8 : rowH <= 10 ? 5.3 : rowH <= 12 ? 5.9 : 6.5;
+  const headerFont = Math.min(6.4, Math.max(4.6, fontSize));
+  const avgIndex = 3 + subjects.length + 1;
+  const gradeIndex = 3 + subjects.length + 2;
+  const isLowCell = (i, val) => {
+    if (bandOnly) return i === 3 && /good/i.test(String(val));
+    if (i >= 3 && i < 3 + subjects.length) {
+      const n = Number(val);
+      return !Number.isNaN(n) && n < passMark;
+    }
+    if (i === avgIndex) {
+      const n = Number(String(val).replace('%', ''));
+      return !Number.isNaN(n) && n < passMark;
+    }
+    if (i === gradeIndex) return LOW_GRADES.has(String(val).toUpperCase());
+    return false;
+  };
+
+  doc.rect(margin, y, contentW, headerH).fillAndStroke('#eef3ee', COLORS.ink);
+  let hx = margin;
+  cols.forEach((c) => {
+    doc.font('Helvetica-Bold').fontSize(headerFont).fillColor(COLORS.ink).text(c.label, hx + 1, y + (headerH - headerFont) / 2 - 0.5, { width: c.w - 2, align: 'center', lineBreak: false, ellipsis: true });
+    hx += c.w;
+  });
+  y += headerH;
+
+  for (const row of rows) {
+    let x = margin;
+    const values = [];
+    if (bandOnly) {
+      values.push(row.position ?? '-', row.code ?? '-', row.name ?? '-', (row.band?.label || (row.average == null ? '-' : Math.round(row.average) + '%')), row.status || '-');
+    } else {
+      values.push(row.position ?? '-', row.code ?? '-', row.name ?? '-');
+      for (const sub of subjects) {
+        const sc = (row.subjectScores || {})[sub.subjectId];
+        values.push(sc && sc.percent != null ? (Math.round(sc.percent * 10) / 10) : (sc && sc.total != null ? sc.total : '-'));
+      }
+      values.push(
+        row.totalMarks == null ? '-' : (Math.round(row.totalMarks * 10) / 10),
+        row.average == null ? '-' : (Math.round(row.average * 10) / 10) + '%',
+        row.grade || '-',
+        row.position ?? '-'
+      );
+    }
+    cols.forEach((c, i) => {
+      const align = i === 2 ? 'left' : 'center';
+      const val = values[i] ?? '-';
+      const low = isLowCell(i, val);
+      if (low) doc.rect(x, y, c.w, rowH).fill(LOW_BG);
+      doc.font('Helvetica').fontSize(fontSize).fillColor(low ? LOW_TEXT : COLORS.ink).text(
+        String(val),
+        x + (align === 'left' ? 3 : 1),
+        y + (rowH - fontSize) / 2 - 0.5,
+        { width: c.w - (align === 'left' ? 4 : 2), align, lineBreak: false, ellipsis: true }
+      );
+      x += c.w;
+    });
+    doc.rect(margin, y, contentW, rowH).lineWidth(0.2).stroke('#cfcfcf');
+    y += rowH;
+  }
+
+  // summary (always on the same page)
+  y = Math.min(y + 6, pageH - margin - 18);
+  doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(
+    `Pass mark: ${passMark}%  |  Red/shaded = below ${passMark}%  |  TOT = total marks  |  AVG = average %  |  GR = grade  |  POS = position  |  - = not assessed`,
+    margin,
+    y,
+    { width: contentW, align: 'left', lineBreak: false, ellipsis: true }
+  );
+}
+
 export function buildClassPerformancePdf(data, settings) {
   return new Promise((resolve, reject) => {
     try {
-      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, bufferPages: true, info: { Title: 'Class Performance', Author: settings?.schoolName || 'LPAREPORTS' } });
+      const doc = new PDFDocument({
+        size: 'A4',
+        layout: 'landscape',
+        margin: CLASS_PAGE.margin,
+        bufferPages: true,
+        info: { Title: 'Class Performance', Author: settings?.schoolName || 'LPAREPORTS' }
+      });
       const chunks = [];
       doc.on('data', (c) => chunks.push(c));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
-
-      const cls = data.classData || (data.classes || [])[0] || {};
-      const rows = Array.isArray(cls.proclamation) ? cls.proclamation : [];
-      const subjects = Array.isArray(cls.subjects) ? cls.subjects : [];
-      const campusName = data.campusName || settings?.schoolName || 'LIGHT PEACE ACADEMY';
-      const term = data.termLabel || data.term || '';
-      const type = data.typeLabel || data.type || 'TERM';
-      const pageW = 841.89; const pageH = 595.28; const margin = 28; const contentW = pageW - margin*2;
-
-      doc.font('Helvetica-Bold').fontSize(13).fillColor(COLORS.ink).text(campusName, margin, margin, { width: contentW, align: 'center' });
-      doc.font('Helvetica-Bold').fontSize(10).fillColor(COLORS.muted).text('CLASS PERFORMANCE & PROCLAMATION (BY SUBJECT)', margin, margin + 16, { width: contentW, align: 'center' });
-      doc.font('Helvetica').fontSize(8.5).fillColor(COLORS.muted).text(`${cls.name || ''}  |  ${type}  |  ${term}  |  ${data.year || ''}  |  Students: ${cls.students || 0}  |  Assessed: ${cls.assessed || 0}${cls.classAverage != null ? '  |  Class avg: ' + (Math.round(cls.classAverage*10)/10) + '%' : ''}`, margin, margin + 30, { width: contentW, align: 'center' });
-      doc.moveTo(margin, margin + 44).lineTo(margin + contentW, margin + 44).lineWidth(0.8).stroke(COLORS.ink);
-
-      let y = margin + 52;
-      const bandOnly = !!cls.bandOnly;
-      // columns
-      const fixed = bandOnly
-        ? [{label:'Pos',w:28},{label:'Code',w:58},{label:'Student name',w:150},{label:'Performance',w:80},{label:'Status',w:55}]
-        : [{label:'Pos',w:24},{label:'Code',w:52},{label:'Student name',w:140}];
-      const tail = bandOnly ? [] : [{label:'TOT',w:42},{label:'AVG',w:38},{label:'GR',w:28},{label:'POS',w:30}];
-      const fixedW = fixed.reduce((a,c)=>a+c.w,0) + tail.reduce((a,c)=>a+c.w,0);
-      const remaining = Math.max(60, contentW - fixedW);
-      const subjW = subjects.length ? Math.max(28, Math.min(56, remaining / subjects.length)) : 0;
-      const cols = [...fixed, ...subjects.map((sub)=>({label: (sub.code || sub.name || '').slice(0,7), w: subjW, subjectId: sub.subjectId})), ...tail];
-      // shrink student name if overflow
-      const totalW = cols.reduce((a,c)=>a+c.w,0);
-      if (totalW > contentW && cols[2]) cols[2].w = Math.max(90, cols[2].w - (totalW - contentW));
-
-      const headerH = 20;
-      const rowH = 14;
-      const drawHeader = () => {
-        let x = margin;
-        doc.rect(margin, y, contentW, headerH).fillAndStroke('#eef3ee', COLORS.ink);
-        cols.forEach((c) => {
-          doc.font('Helvetica-Bold').fontSize(subjects.length > 10 ? 5.8 : 6.5).fillColor(COLORS.ink).text(c.label, x+1, y+6, { width: c.w-2, align:'center', lineBreak:false, ellipsis:true });
-          x += c.w;
-        });
-        y += headerH;
-      };
-      drawHeader();
-
-      const safe = (v) => (v === null || v === undefined || v === '' ? '-' : String(v));
-      for (const row of rows) {
-        if (y + rowH > pageH - margin - 14) { doc.addPage({size:'A4', layout:'landscape', margin}); y = margin; drawHeader(); }
-        let x = margin;
-        doc.rect(margin, y, contentW, rowH).lineWidth(0.2).stroke('#cfcfcf');
-        const values = [];
-        if (bandOnly) {
-          values.push(row.position ?? '-', row.code || '-', row.name || '-', (row.band?.label || (row.average==null?'-':Math.round(row.average)+'%')), row.status || '-');
-        } else {
-          values.push(row.position ?? '-', row.code || '-', row.name || '-');
-          for (const sub of subjects) {
-            const sc = (row.subjectScores || {})[sub.subjectId];
-            values.push(sc && sc.percent != null ? (Math.round(sc.percent*10)/10) : (sc && sc.total != null ? sc.total : '-'));
-          }
-          values.push(row.totalMarks == null ? '-' : (Math.round(row.totalMarks*10)/10), row.average == null ? '-' : (Math.round(row.average*10)/10)+'%', row.grade || '-', row.position ?? '-');
-        }
-        cols.forEach((c, i) => {
-          const align = (i === 2) ? 'left' : 'center';
-          const val = values[i] ?? '-';
-          const isFail = !bandOnly && i >= 3 && i < 3 + subjects.length && typeof val === 'number' && val < (data.passMark ?? 50);
-          doc.font(i===2 ? 'Helvetica' : 'Helvetica').fontSize(subjects.length > 10 ? 5.8 : 6.5).fillColor(isFail ? '#b42318' : COLORS.ink).text(String(val), x + (align==='left'?3:1), y+4, { width: c.w - (align==='left'?4:2), align, lineBreak:false, ellipsis:true });
-          x += c.w;
-        });
-        y += rowH;
-      }
-
-      // summary
-      y += 8;
-      if (y + 30 > pageH - margin) { doc.addPage({size:'A4', layout:'landscape', margin}); y = margin; }
-      doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(`Pass mark: ${data.passMark ?? 50}%  |  TOT = total marks  |  AVG = average %  |  GR = grade  |  POS = position  |  - = not assessed`, margin, y, { width: contentW, align: 'left' });
-
-      const range = doc.bufferedPageRange();
-      for (let i = range.start; i < range.start + range.count; i++) {
-        doc.switchToPage(i);
-        doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(`Generated ${new Date().toISOString().slice(0,16).replace('T',' ')}  |  Page ${i - range.start + 1}/${range.count}`, margin, pageH - margin + 4, { width: contentW, align: 'center', lineBreak:false });
-      }
-      doc.end();
-    } catch (err) { reject(err); }
+      drawClassPerformancePage(doc, data.classData || (data.classes || [])[0] || {}, data, settings, true);
+      finishClassPdf(doc, resolve, reject);
+    } catch (err) {
+      reject(err);
+    }
   });
 }
+
+export function buildClassPerformancePackPdf(data, settings) {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({
+        size: 'A4',
+        layout: 'landscape',
+        margin: CLASS_PAGE.margin,
+        bufferPages: true,
+        info: { Title: 'Class Performance Pack', Author: settings?.schoolName || 'LPAREPORTS' }
+      });
+      const chunks = [];
+      doc.on('data', (c) => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+      const classes = Array.isArray(data.classes) && data.classes.length ? data.classes : [data.classData || {}];
+      classes.forEach((cls, index) => drawClassPerformancePage(doc, cls, { ...data, classData: cls }, settings, index === 0));
+      finishClassPdf(doc, resolve, reject);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
 
 export function buildAnalyticsPdf(data, settings) {
   return new Promise((resolve, reject) => {

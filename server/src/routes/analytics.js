@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/db.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { getSettings } from '../lib/settings.js';
-import { buildAnalyticsPdf, buildClassPerformancePdf } from '../lib/pdf.js';
+import { buildClassPerformancePdf, buildClassPerformancePackPdf } from '../lib/pdf.js';
 import { averageOf, gradeFor, isNurseryBandOnly, scorePercent, subjectMaxesForLevel } from '../lib/grading.js';
 import { summariseMarks } from '../services/reportService.js';
 import { allowedClassIds, authenticate } from '../middleware/auth.js';
@@ -534,7 +534,7 @@ router.get(
       };
       const buffer = selectedClass
         ? await buildClassPerformancePdf({ ...payload, classData: selectedClass }, data.settings)
-        : await buildAnalyticsPdf(payload, data.settings);
+        : await buildClassPerformancePackPdf(payload, data.settings);
       const base = selectedClass ? `performance_${selectedClass.name}` : `performance_all_classes`;
       const name = `${base}_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
       res.setHeader('Content-Type', 'application/pdf');
