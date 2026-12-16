@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/db.js';
 import { asyncHandler, HttpError } from '../lib/http.js';
 import { getSettings } from '../lib/settings.js';
-import { buildAnalyticsPdf } from '../lib/pdf.js';
+import { buildAnalyticsPdf, buildClassPerformancePdf } from '../lib/pdf.js';
 import { averageOf, gradeFor, isNurseryBandOnly, scorePercent, subjectMaxesForLevel } from '../lib/grading.js';
 import { summariseMarks } from '../services/reportService.js';
 import { allowedClassIds, authenticate } from '../middleware/auth.js';
@@ -419,6 +419,28 @@ async function buildAllClassesData(req) {
         const name = [card.student?.firstName, card.student?.otherNames, card.student?.lastName]
           .filter(Boolean)
           .join(' ');
+        const subjectScores = {};
+        for (const mark of (card.marks || [])) {
+          const sid = mark.subjectId || mark.subject?.id;
+          if (!sid) continue;
+          const { caMax, examMax } = subjectMaxesForLevel(mark.subject, schoolClass.level);
+          const raw = type === 'MIDTERM'
+            ? (mark.midtermScore ?? null)
+            : (mark.total ?? ((mark.caScore == null && mark.examScore == null) ? null : ((Number(mark.caScore) || 0) + (Number(mark.examScore) || 0))));
+          const pct = type === 'MIDTERM'
+            ? (mark.midtermScore === null || mark.midtermScore === undefined || mark.midtermScore === '' ? null : Number(mark.midtermScore))
+            : scorePercent(raw, caMax, examMax);
+          subjectScores[sid] = {
+            subjectId: sid,
+            name: mark.subject?.name || 'Subject',
+            code: mark.subject?.code || '',
+            isCore: mark.subject?.isCore !== false,
+            position: mark.subject?.position ?? 0,
+            total: raw === null || raw === undefined || raw === '' ? null : Number(raw),
+            percent: pct,
+            grade: gradeFor(pct, schoolClass.level, settings).grade
+          };
+        }
         return {
           reportId: card.id,
           studentId: card.student?.id || card.studentId,
@@ -431,7 +453,8 @@ async function buildAllClassesData(req) {
           grade: summary.grade,
           band: summary.band,
           status: card.status,
-          subjectsAssessed: summary.subjectsAssessed
+          subjectsAssessed: summary.subjectsAssessed,
+          subjectScores
         };
       })
       .filter((r) => r.subjectsAssessed > 0 || includeAll);
@@ -454,6 +477,14 @@ async function buildAllClassesData(req) {
     const passMark = Number(settings.passMark ?? 50);
     const bandOnly = isNurseryBandOnly(schoolClass.level, schoolClass.name);
 
+    const subjectMap = new Map();
+    for (const row of proclamation) {
+      for (const score of Object.values(row.subjectScores || {})) {
+        if (!subjectMap.has(score.subjectId)) subjectMap.set(score.subjectId, { subjectId: score.subjectId, name: score.name, code: score.code, isCore: score.isCore, position: score.position });
+      }
+    }
+    const subjects = [...subjectMap.values()].sort((a,b) => (a.isCore === b.isCore ? 0 : (a.isCore ? -1 : 1)) || (a.position - b.position) || String(a.name).localeCompare(String(b.name)));
+
     return {
       id: schoolClass.id,
       name: schoolClass.name,
@@ -465,6 +496,7 @@ async function buildAllClassesData(req) {
       passMark,
       passed: bandOnly ? null : assessedRows.filter((r) => Number(r.average) >= passMark).length,
       failed: bandOnly ? null : assessedRows.filter((r) => Number(r.average) < passMark).length,
+      subjects,
       proclamation
     };
   });
@@ -500,7 +532,9 @@ router.get(
         campusName: data.settings?.schoolName || req.user?.campusName || 'LIGHT PEACE ACADEMY',
         passMark: Number(data.settings?.passMark ?? 50)
       };
-      const buffer = await buildAnalyticsPdf(payload, data.settings);
+      const buffer = selectedClass
+        ? await buildClassPerformancePdf({ ...payload, classData: selectedClass }, data.settings)
+        : await buildAnalyticsPdf(payload, data.settings);
       const base = selectedClass ? `performance_${selectedClass.name}` : `performance_all_classes`;
       const name = `${base}_${data.type}_${data.term}_${data.year}.pdf`.replace(/[^a-z0-9_.-]+/gi, '_');
       res.setHeader('Content-Type', 'application/pdf');

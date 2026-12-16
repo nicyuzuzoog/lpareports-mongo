@@ -742,6 +742,97 @@ function drawStackedLegend(doc, x, y, items) {
   });
 }
 
+export function buildClassPerformancePdf(data, settings) {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, bufferPages: true, info: { Title: 'Class Performance', Author: settings?.schoolName || 'LPAREPORTS' } });
+      const chunks = [];
+      doc.on('data', (c) => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      const cls = data.classData || (data.classes || [])[0] || {};
+      const rows = Array.isArray(cls.proclamation) ? cls.proclamation : [];
+      const subjects = Array.isArray(cls.subjects) ? cls.subjects : [];
+      const campusName = data.campusName || settings?.schoolName || 'LIGHT PEACE ACADEMY';
+      const term = data.termLabel || data.term || '';
+      const type = data.typeLabel || data.type || 'TERM';
+      const pageW = 841.89; const pageH = 595.28; const margin = 28; const contentW = pageW - margin*2;
+
+      doc.font('Helvetica-Bold').fontSize(13).fillColor(COLORS.ink).text(campusName, margin, margin, { width: contentW, align: 'center' });
+      doc.font('Helvetica-Bold').fontSize(10).fillColor(COLORS.muted).text('CLASS PERFORMANCE & PROCLAMATION (BY SUBJECT)', margin, margin + 16, { width: contentW, align: 'center' });
+      doc.font('Helvetica').fontSize(8.5).fillColor(COLORS.muted).text(`${cls.name || ''}  |  ${type}  |  ${term}  |  ${data.year || ''}  |  Students: ${cls.students || 0}  |  Assessed: ${cls.assessed || 0}${cls.classAverage != null ? '  |  Class avg: ' + (Math.round(cls.classAverage*10)/10) + '%' : ''}`, margin, margin + 30, { width: contentW, align: 'center' });
+      doc.moveTo(margin, margin + 44).lineTo(margin + contentW, margin + 44).lineWidth(0.8).stroke(COLORS.ink);
+
+      let y = margin + 52;
+      const bandOnly = !!cls.bandOnly;
+      // columns
+      const fixed = bandOnly
+        ? [{label:'Pos',w:28},{label:'Code',w:58},{label:'Student name',w:150},{label:'Performance',w:80},{label:'Status',w:55}]
+        : [{label:'Pos',w:24},{label:'Code',w:52},{label:'Student name',w:140}];
+      const tail = bandOnly ? [] : [{label:'TOT',w:42},{label:'AVG',w:38},{label:'GR',w:28},{label:'POS',w:30}];
+      const fixedW = fixed.reduce((a,c)=>a+c.w,0) + tail.reduce((a,c)=>a+c.w,0);
+      const remaining = Math.max(60, contentW - fixedW);
+      const subjW = subjects.length ? Math.max(28, Math.min(56, remaining / subjects.length)) : 0;
+      const cols = [...fixed, ...subjects.map((sub)=>({label: (sub.code || sub.name || '').slice(0,7), w: subjW, subjectId: sub.subjectId})), ...tail];
+      // shrink student name if overflow
+      const totalW = cols.reduce((a,c)=>a+c.w,0);
+      if (totalW > contentW && cols[2]) cols[2].w = Math.max(90, cols[2].w - (totalW - contentW));
+
+      const headerH = 20;
+      const rowH = 14;
+      const drawHeader = () => {
+        let x = margin;
+        doc.rect(margin, y, contentW, headerH).fillAndStroke('#eef3ee', COLORS.ink);
+        cols.forEach((c) => {
+          doc.font('Helvetica-Bold').fontSize(subjects.length > 10 ? 5.8 : 6.5).fillColor(COLORS.ink).text(c.label, x+1, y+6, { width: c.w-2, align:'center', lineBreak:false, ellipsis:true });
+          x += c.w;
+        });
+        y += headerH;
+      };
+      drawHeader();
+
+      const safe = (v) => (v === null || v === undefined || v === '' ? '-' : String(v));
+      for (const row of rows) {
+        if (y + rowH > pageH - margin - 14) { doc.addPage({size:'A4', layout:'landscape', margin}); y = margin; drawHeader(); }
+        let x = margin;
+        doc.rect(margin, y, contentW, rowH).lineWidth(0.2).stroke('#cfcfcf');
+        const values = [];
+        if (bandOnly) {
+          values.push(row.position ?? '-', row.code || '-', row.name || '-', (row.band?.label || (row.average==null?'-':Math.round(row.average)+'%')), row.status || '-');
+        } else {
+          values.push(row.position ?? '-', row.code || '-', row.name || '-');
+          for (const sub of subjects) {
+            const sc = (row.subjectScores || {})[sub.subjectId];
+            values.push(sc && sc.percent != null ? (Math.round(sc.percent*10)/10) : (sc && sc.total != null ? sc.total : '-'));
+          }
+          values.push(row.totalMarks == null ? '-' : (Math.round(row.totalMarks*10)/10), row.average == null ? '-' : (Math.round(row.average*10)/10)+'%', row.grade || '-', row.position ?? '-');
+        }
+        cols.forEach((c, i) => {
+          const align = (i === 2) ? 'left' : 'center';
+          const val = values[i] ?? '-';
+          const isFail = !bandOnly && i >= 3 && i < 3 + subjects.length && typeof val === 'number' && val < (data.passMark ?? 50);
+          doc.font(i===2 ? 'Helvetica' : 'Helvetica').fontSize(subjects.length > 10 ? 5.8 : 6.5).fillColor(isFail ? '#b42318' : COLORS.ink).text(String(val), x + (align==='left'?3:1), y+4, { width: c.w - (align==='left'?4:2), align, lineBreak:false, ellipsis:true });
+          x += c.w;
+        });
+        y += rowH;
+      }
+
+      // summary
+      y += 8;
+      if (y + 30 > pageH - margin) { doc.addPage({size:'A4', layout:'landscape', margin}); y = margin; }
+      doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(`Pass mark: ${data.passMark ?? 50}%  |  TOT = total marks  |  AVG = average %  |  GR = grade  |  POS = position  |  - = not assessed`, margin, y, { width: contentW, align: 'left' });
+
+      const range = doc.bufferedPageRange();
+      for (let i = range.start; i < range.start + range.count; i++) {
+        doc.switchToPage(i);
+        doc.font('Helvetica').fontSize(7).fillColor(COLORS.muted).text(`Generated ${new Date().toISOString().slice(0,16).replace('T',' ')}  |  Page ${i - range.start + 1}/${range.count}`, margin, pageH - margin + 4, { width: contentW, align: 'center', lineBreak:false });
+      }
+      doc.end();
+    } catch (err) { reject(err); }
+  });
+}
+
 export function buildAnalyticsPdf(data, settings) {
   return new Promise((resolve, reject) => {
     try {
