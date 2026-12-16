@@ -32,7 +32,12 @@ async function scopedClasses(user, { level, classId } = {}) {
       campusId: user.campusId,
       ...(level ? { level } : {})
     },
-    select: { id: true, name: true, level: true, students: { select: { id: true }, where: { isActive: true, campusId: user.campusId } } },
+    include: {
+      students: {
+        where: { isActive: true, campusId: user.campusId },
+        select: { id: true }
+      }
+    },
     orderBy: [{ level: 'asc' }, { name: 'asc' }]
   });
 }
